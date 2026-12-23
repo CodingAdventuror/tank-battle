@@ -1,0 +1,19 @@
+# Build outputs
+tank_battle
+build/
+*.o
+*.d
+tests/test_game
+
+# Captures / local material
+*.pcap
+*.pcapng
+*.log
+__pycache__/
+*.pyc
+
+# Editor / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
