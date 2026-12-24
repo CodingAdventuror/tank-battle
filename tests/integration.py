@@ -8,6 +8,7 @@ peer reports the same state hash after each turn. No third-party packages.
 import os
 import re
 import select
+import socket
 import subprocess
 import sys
 import time
@@ -121,26 +122,31 @@ class Peer:
                 self.proc.wait(timeout=2)
 
 
-def peer_args(proto, peer_id, nplayers, base_port, game_id):
+def peer_args(proto, peer_id, nplayers, base_port, game_id, map_name="classic",
+              spectator_port=None):
     args = [
         "--proto", proto,
         "--id", str(peer_id),
         "--players", str(nplayers),
         "--game", str(game_id),
+        "--map", map_name,
         "--port", str(base_port + peer_id),
-        "--no-ansi",
+        "--plain-ui",
     ]
+    if spectator_port is not None:
+        args += ["--spectator-port", str(spectator_port)]
     for other in range(nplayers):
         if other != peer_id:
             args += ["--peer", f"{other}={HOST}:{base_port + other}"]
     return args
 
 
-def start_group(proto, nplayers, base_port, game_id):
+def start_group(proto, nplayers, base_port, game_id, map_name="classic"):
     peers = []
     for peer_id in range(nplayers):
         label = f"{proto}-P{peer_id}"
-        peer = Peer(BIN, peer_args(proto, peer_id, nplayers, base_port, game_id), label)
+        peer = Peer(BIN, peer_args(proto, peer_id, nplayers, base_port, game_id,
+                                   map_name), label)
         peers.append(peer)
 
     initial = []
@@ -194,9 +200,10 @@ def run_full_two_player(proto, base_port, game_id):
             peer.stop()
 
 
-def run_partial(proto, nplayers, base_port, game_id, turns):
-    print(f"[TEST] {proto.upper()} {nplayers}-player convergence ({turns} turns)")
-    peers = start_group(proto, nplayers, base_port, game_id)
+def run_partial(proto, nplayers, base_port, game_id, turns, map_name):
+    print(f"[TEST] {proto.upper()} {nplayers}-player convergence "
+          f"({turns} turns, map {map_name})")
+    peers = start_group(proto, nplayers, base_port, game_id, map_name)
     try:
         last_hashes = None
         for turn in range(turns):
@@ -219,6 +226,53 @@ def run_partial(proto, nplayers, base_port, game_id, turns):
         for peer in peers:
             peer.stop()
 
+def run_spectator_check(base_port):
+    print("[TEST] TCP read-only spectator snapshot")
+    game_id = 404
+    spectator_port = base_port + 2
+    peers = []
+    observer = None
+    try:
+        for peer_id in range(2):
+            extra_port = spectator_port if peer_id == 0 else None
+            peer = Peer(
+                BIN,
+                peer_args("tcp", peer_id, 2, base_port, game_id, "fortress",
+                          extra_port),
+                f"tcp-spectator-P{peer_id}",
+            )
+            peers.append(peer)
+        hashes = [
+            peer.wait_for(r"Initial state hash: ([0-9a-f]{16})", regex=True)
+            for peer in peers
+        ]
+        if len(set(hashes)) != 1:
+            raise AssertionError(f"spectator test peers started apart: {hashes}")
+
+        observer = socket.create_connection((HOST, spectator_port), timeout=5)
+        observer.settimeout(5)
+        peers[0].wait_prompt(0)
+        peers[0].send("r")
+        turn_hashes = [
+            peer.wait_state(peer_id, 0) for peer_id, peer in enumerate(peers)
+        ]
+        if len(set(turn_hashes)) != 1:
+            raise AssertionError(f"players diverged during spectator test: {turn_hashes}")
+
+        state_line = observer.makefile("r", encoding="ascii").readline()
+        fields = state_line.split()
+        if len(fields) != 29 or fields[0] != "STATE":
+            raise AssertionError(f"invalid spectator state line: {state_line!r}")
+        if (fields[2] != "3" or fields[3] != "2" or fields[4] != "1" or
+                fields[8] != turn_hashes[0]):
+            raise AssertionError(f"spectator snapshot disagrees: {state_line!r}")
+        print(f"  PASS: observer received turn 0, hash {fields[8]}")
+    finally:
+        if observer is not None:
+            observer.close()
+        for peer in peers:
+            peer.stop()
+
 
 def main():
     if not os.path.isfile(BIN):
@@ -231,8 +285,9 @@ def main():
     try:
         tcp_final = run_full_two_player("tcp", base, 101)
         udp_final = run_full_two_player("udp", base + 10, 101)
-        run_partial("tcp", 4, base + 20, 202, 9)
-        run_partial("udp", 3, base + 30, 303, 7)
+        run_partial("tcp", 4, base + 20, 202, 9, "crossroads")
+        run_partial("udp", 3, base + 30, 303, 7, "random")
+        run_spectator_check(base + 40)
     finally:
         pass
 

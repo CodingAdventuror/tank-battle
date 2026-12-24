@@ -4,7 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
-static const char *const BOARD_TEMPLATE[BOARD_H] = {
+static const char *const BOARD_CLASSIC[BOARD_H] = {
     "###########",
     "#.........#",
     "#.#.....#.#",
@@ -18,12 +18,109 @@ static const char *const BOARD_TEMPLATE[BOARD_H] = {
     "###########"
 };
 
+static const char *const BOARD_CROSSROADS[BOARD_H] = {
+    "###########",
+    "#.........#",
+    "#..#...#..#",
+    "#..#...#..#",
+    "#....#....#",
+    "#.........#",
+    "#....#....#",
+    "#..#...#..#",
+    "#..#...#..#",
+    "#.........#",
+    "###########"
+};
+
+static const char *const BOARD_FORTRESS[BOARD_H] = {
+    "###########",
+    "#.........#",
+    "#.#.....#.#",
+    "#.........#",
+    "#..#...#..#",
+    "#....#....#",
+    "#..#...#..#",
+    "#.........#",
+    "#.#.....#.#",
+    "#.........#",
+    "###########"
+};
+
 static const int START_X[MAX_PLAYERS] = {1, 9, 9, 1};
 static const int START_Y[MAX_PLAYERS] = {1, 9, 1, 9};
 static const Direction START_DIR[MAX_PLAYERS] = {DIR_E, DIR_W, DIR_S, DIR_N};
 
 static const int DX[4] = {0, 1, 0, -1};
 static const int DY[4] = {-1, 0, 1, 0};
+
+const char *game_map_name(int map_id)
+{
+    switch (map_id) {
+    case MAP_CLASSIC: return "Classic";
+    case MAP_CROSSROADS: return "Crossroads";
+    case MAP_FORTRESS: return "Fortress";
+    case MAP_RANDOM: return "Random arena";
+    }
+    return "Unknown";
+}
+
+static uint32_t next_random(uint32_t *state)
+{
+    uint32_t value = *state;
+    value ^= value << 13;
+    value ^= value >> 17;
+    value ^= value << 5;
+    *state = value;
+    return value;
+}
+
+static void generate_random_board(GameState *game)
+{
+    uint32_t rng = game->game_id ^ UINT32_C(0x9e3779b9);
+    int walls;
+    int placed = 0;
+    int y;
+    int x;
+
+    if (rng == 0) {
+        rng = UINT32_C(0x6d2b79f5);
+    }
+    for (y = 0; y < BOARD_H; y++) {
+        for (x = 0; x < BOARD_W; x++) {
+            game->board[y][x] =
+                (x == 0 || y == 0 || x == BOARD_W - 1 || y == BOARD_H - 1)
+                    ? '#' : '.';
+        }
+        game->board[y][BOARD_W] = '\0';
+    }
+
+    walls = 4 + (int)(next_random(&rng) % 3U);
+    while (placed < walls) {
+        static const int rx[4] = {0, 1, 2, 3};
+        int x0 = 2 + (int)(next_random(&rng) % 3U);
+        int y0 = 2 + (int)(next_random(&rng) % 3U);
+        int i;
+        int added = 0;
+
+        for (i = 0; i < 4; i++) {
+            int x1;
+            int y1;
+            switch (rx[i]) {
+            case 0: x1 = x0;     y1 = y0;     break;
+            case 1: x1 = 10-y0;  y1 = x0;     break;
+            case 2: x1 = 10-x0;  y1 = 10-y0;  break;
+            default:x1 = y0;     y1 = 10-x0;  break;
+            }
+            if (game->board[y1][x1] == '.') {
+                game->board[y1][x1] = '#';
+                added = 1;
+            }
+        }
+        if (added) {
+            placed++;
+        }
+    }
+}
 
 const char *game_action_name(Action action)
 {
@@ -103,19 +200,36 @@ int game_alive_count(const GameState *game)
 
 void game_init(GameState *game, int nplayers, uint32_t game_id)
 {
+    (void)game_init_map(game, nplayers, game_id, MAP_CLASSIC);
+}
+
+int game_init_map(GameState *game, int nplayers, uint32_t game_id, int map_id)
+{
     int i;
+
+    if (game == NULL || nplayers < MIN_PLAYERS || nplayers > MAX_PLAYERS ||
+        map_id < MAP_CLASSIC || map_id > MAP_RANDOM) {
+        return -1;
+    }
 
     memset(game, 0, sizeof(*game));
     game->nplayers = nplayers;
     game->game_id = game_id;
+    game->map_id = map_id;
     game->turn = 0;
     game->current = 0;
     game->finished = 0;
     game->winner = -1;
 
-    for (i = 0; i < BOARD_H; i++) {
-        memcpy(game->board[i], BOARD_TEMPLATE[i], BOARD_W);
-        game->board[i][BOARD_W] = '\0';
+    if (map_id == MAP_RANDOM) {
+        generate_random_board(game);
+    } else {
+        const char *const *template = map_id == MAP_CLASSIC ? BOARD_CLASSIC :
+            (map_id == MAP_CROSSROADS ? BOARD_CROSSROADS : BOARD_FORTRESS);
+        for (i = 0; i < BOARD_H; i++) {
+            memcpy(game->board[i], template[i], BOARD_W);
+            game->board[i][BOARD_W] = '\0';
+        }
     }
 
     for (i = 0; i < MAX_PLAYERS; i++) {
@@ -133,6 +247,7 @@ void game_init(GameState *game, int nplayers, uint32_t game_id)
             game->tanks[i].alive = 0;
         }
     }
+    return 0;
 }
 
 const char *game_validate(const GameState *game, uint32_t turn, int player,

@@ -10,6 +10,11 @@
 #define MIN_PLAYERS 2
 #define TANK_HP 2
 
+#define MAP_CLASSIC 1
+#define MAP_CROSSROADS 2
+#define MAP_FORTRESS 3
+#define MAP_RANDOM 4
+
 typedef enum {
     DIR_N = 0,
     DIR_E = 1,
@@ -35,6 +40,7 @@ typedef struct {
 typedef struct {
     int nplayers;
     uint32_t game_id;
+    int map_id;
     uint32_t turn;      /* sequence number of the next action */
     int current;        /* player whose turn it is */
     int finished;
@@ -48,6 +54,8 @@ int game_action_from_name(const char *name, Action *out);
 const char *game_dir_name(Direction dir);
 
 void game_init(GameState *game, int nplayers, uint32_t game_id);
+int game_init_map(GameState *game, int nplayers, uint32_t game_id, int map_id);
+const char *game_map_name(int map_id);
 
 /*
  * Returns NULL when the action is legal for this state, otherwise a short

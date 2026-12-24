@@ -13,6 +13,10 @@
 #include "game.h"
 #include "net.h"
 #include "protocol.h"
+#include "spectator.h"
+#include "ui.h"
+
+#define printf ui_log
 
 #define ACK_TIMEOUT_MS 30000
 #define UDP_RETRY_MS 300
@@ -40,7 +44,9 @@ static void usage(FILE *out, const char *prog)
             "\n"
             "Usage:\n"
             "  %s --proto tcp|udp --id ID --players N --port PORT \\\n"
-            "     --peer ID=HOST:PORT [--peer ...] [--game ID] [--no-ansi]\n"
+            "     --peer ID=HOST:PORT [--peer ...] [--game ID] [--map MAP] \\\n"
+            "     [--spectator-port PORT] [--plain-ui]\n"
+            "  %s --spectate HOST:PORT [--plain-ui]\n"
             "\n"
             "Options:\n"
             "  --proto tcp|udp     Transport protocol (required)\n"
@@ -50,7 +56,10 @@ static void usage(FILE *out, const char *prog)
             "  --peer ID=HOST:PORT Address and listen port of another peer;\n"
             "                      repeat once for every other player\n"
             "  --game ID           Shared game identifier (default: 1)\n"
-            "  --no-ansi           Disable screen clearing / ANSI escapes\n"
+            "  --map MAP           classic, crossroads, fortress, or random\n"
+            "  --spectator-port N  Optional read-only TCP observer feed\n"
+            "  --spectate HOST:PORT  Watch a game without joining its turns\n"
+            "  --plain-ui          Use the basic ASCII interface\n"
             "  --help              Show this help\n"
             "\n"
             "Example (2 players, TCP, on one machine):\n"
@@ -58,7 +67,7 @@ static void usage(FILE *out, const char *prog)
             "     --peer 1=127.0.0.1:5001\n"
             "  %s --proto tcp --id 1 --players 2 --port 5001 \\\n"
             "     --peer 0=127.0.0.1:5000\n",
-            prog, prog, prog);
+            prog, prog, prog, prog);
 }
 
 static int parse_long(const char *text, long *out)
@@ -87,14 +96,17 @@ static int parse_args(int argc, char **argv, NetConfig *cfg)
     int saw_proto = 0;
     int saw_id = 0;
     int saw_port = 0;
+    int saw_spectate = 0;
 
     memset(cfg, 0, sizeof(*cfg));
     cfg->proto = NET_TCP;
     cfg->id = -1;
     cfg->nplayers = 2;
     cfg->game_id = 1;
+    cfg->map_id = MAP_CLASSIC;
     cfg->port = 0;
     cfg->has_ansi = isatty(STDOUT_FILENO) ? 1 : 0;
+    cfg->use_ui = 1;
 
     for (i = 1; i < argc; i++) {
         const char *arg = argv[i];
@@ -105,6 +117,10 @@ static int parse_args(int argc, char **argv, NetConfig *cfg)
         }
         if (strcmp(arg, "--no-ansi") == 0) {
             cfg->has_ansi = 0;
+            continue;
+        }
+        if (strcmp(arg, "--plain-ui") == 0) {
+            cfg->use_ui = 0;
             continue;
         }
         if (i + 1 >= argc) {
@@ -147,6 +163,23 @@ static int parse_args(int argc, char **argv, NetConfig *cfg)
                 return -1;
             }
             cfg->game_id = (uint32_t)v;
+        } else if (strcmp(arg, "--map") == 0) {
+            const char *value = argv[++i];
+            if (strcmp(value, "classic") == 0 || strcmp(value, "1") == 0) {
+                cfg->map_id = MAP_CLASSIC;
+            } else if (strcmp(value, "crossroads") == 0 ||
+                       strcmp(value, "2") == 0) {
+                cfg->map_id = MAP_CROSSROADS;
+            } else if (strcmp(value, "fortress") == 0 ||
+                       strcmp(value, "3") == 0) {
+                cfg->map_id = MAP_FORTRESS;
+            } else if (strcmp(value, "random") == 0 ||
+                       strcmp(value, "4") == 0) {
+                cfg->map_id = MAP_RANDOM;
+            } else {
+                fprintf(stderr, "error: --map must be classic, crossroads, fortress, or random\n");
+                return -1;
+            }
         } else if (strcmp(arg, "--port") == 0) {
             long v;
             if (parse_long(argv[++i], &v) != 0 || v < 1 || v > 65535) {
@@ -155,6 +188,33 @@ static int parse_args(int argc, char **argv, NetConfig *cfg)
             }
             cfg->port = (int)v;
             saw_port = 1;
+        } else if (strcmp(arg, "--spectator-port") == 0) {
+            long v;
+            if (parse_long(argv[++i], &v) != 0 || v < 1 || v > 65535) {
+                fprintf(stderr, "error: invalid --spectator-port\n");
+                return -1;
+            }
+            cfg->spectator_port = (int)v;
+        } else if (strcmp(arg, "--spectate") == 0) {
+            char peer_text[PEER_HOST_MAX + 32];
+            int id;
+            int port;
+            int written;
+            char host[PEER_HOST_MAX];
+            if (saw_spectate) {
+                fprintf(stderr, "error: --spectate may only be specified once\n");
+                return -1;
+            }
+            written = snprintf(peer_text, sizeof(peer_text), "0=%s", argv[++i]);
+            if (written < 0 || written >= (int)sizeof(peer_text) ||
+                net_parse_peer(peer_text, &id, host, sizeof(host), &port) != 0) {
+                fprintf(stderr, "error: --spectate must look like HOST:PORT\n");
+                return -1;
+            }
+            snprintf(cfg->watch_host, sizeof(cfg->watch_host), "%s", host);
+            cfg->watch_port = port;
+            cfg->watch_mode = 1;
+            saw_spectate = 1;
         } else if (strcmp(arg, "--peer") == 0) {
             int id;
             int port;
@@ -178,8 +238,20 @@ static int parse_args(int argc, char **argv, NetConfig *cfg)
         }
     }
 
+    if (cfg->watch_mode) {
+        if (saw_proto || saw_id || saw_port || cfg->peer_count != 0 ||
+            cfg->spectator_port != 0) {
+            fprintf(stderr, "error: --spectate cannot be combined with player options\n");
+            return -1;
+        }
+        return 0;
+    }
     if (!saw_proto || !saw_id || !saw_port) {
         fprintf(stderr, "error: --proto, --id and --port are required\n");
+        return -1;
+    }
+    if (cfg->spectator_port == cfg->port) {
+        fprintf(stderr, "error: --spectator-port must differ from --port\n");
         return -1;
     }
     return 0;
@@ -187,8 +259,28 @@ static int parse_args(int argc, char **argv, NetConfig *cfg)
 
 static void print_input_help(void)
 {
-    printf("Commands: l/left, r/right = rotate; m/move = move forward;\n"
-           "          f/fire = shoot; s/state = redraw; h/help; q/quit\n");
+    ui_log("Commands: move, left, right, fire, state, help, quit");
+}
+
+static void render_game(const GameState *game, int local_id,
+                        const char *transport, int use_ansi)
+{
+    if (ui_is_active()) {
+        ui_render_game(game, local_id, transport);
+    } else {
+        game_render(game, local_id, transport, use_ansi);
+    }
+}
+
+typedef struct {
+    SpectatorServer *server;
+    const GameState *game;
+} SpectatorIdleContext;
+
+static void pump_spectators(void *context)
+{
+    SpectatorIdleContext *idle = context;
+    spectator_server_pump(idle->server, idle->game);
 }
 
 static int parse_command(const char *text, Action *action, int *control)
@@ -209,15 +301,18 @@ static int parse_command(const char *text, Action *action, int *control)
     if (cmd[0] == '\0') {
         return 0; /* empty line: just reprompt */
     }
-    if (strcmp(cmd, "l") == 0 || strcmp(cmd, "left") == 0) {
+    if (strcmp(cmd, "l") == 0 || strcmp(cmd, "left") == 0 ||
+        strcmp(cmd, "a") == 0) {
         *action = ACT_ROT_L;
         return 1;
     }
-    if (strcmp(cmd, "r") == 0 || strcmp(cmd, "right") == 0) {
+    if (strcmp(cmd, "r") == 0 || strcmp(cmd, "right") == 0 ||
+        strcmp(cmd, "d") == 0) {
         *action = ACT_ROT_R;
         return 1;
     }
-    if (strcmp(cmd, "m") == 0 || strcmp(cmd, "move") == 0) {
+    if (strcmp(cmd, "m") == 0 || strcmp(cmd, "move") == 0 ||
+        strcmp(cmd, "w") == 0) {
         *action = ACT_MOVE;
         return 1;
     }
@@ -247,7 +342,8 @@ static int parse_command(const char *text, Action *action, int *control)
  */
 static int process_incoming_action(Net *net, GameState *game, uint64_t *hashp,
                                    int from_peer, const Message *msg,
-                                   LastApplied *last)
+                                   LastApplied *last,
+                                   SpectatorServer *spectators)
 {
     char out[PROTO_LINE_MAX];
     const char *reason;
@@ -352,6 +448,7 @@ static int process_incoming_action(Net *net, GameState *game, uint64_t *hashp,
     printf("[action] P%d turn %" PRIu32 " %s -> %s | state hash %016" PRIx64 "\n",
            from_peer, msg->turn, game_action_name((Action)msg->action),
            net_peer_label(net, from_peer), *hashp);
+    spectator_server_publish(spectators, game);
     fflush(stdout);
     return 1;
 }
@@ -485,10 +582,11 @@ static int wait_for_acks(Net *net, GameState *game, const char *action_line,
  * -1 on network / protocol error.
  */
 static int play_local_turn(Net *net, GameState *game, uint64_t *hashp,
-                           LastApplied *last)
+                           LastApplied *last, SpectatorServer *spectators)
 {
     char input[128];
     Action action = ACT_ROT_L;
+    SpectatorIdleContext idle = {spectators, game};
 
     for (;;) {
         char *newline;
@@ -496,9 +594,8 @@ static int play_local_turn(Net *net, GameState *game, uint64_t *hashp,
         int parsed;
         const char *reason;
 
-        printf("P%d> ", net->cfg.id);
-        fflush(stdout);
-        if (fgets(input, sizeof(input), stdin) == NULL) {
+        if (ui_prompt(net->cfg.id, input, sizeof(input), pump_spectators,
+                      &idle) != 0) {
             printf("\n[local] end of input while waiting for a command\n");
             return -1;
         }
@@ -517,7 +614,7 @@ static int play_local_turn(Net *net, GameState *game, uint64_t *hashp,
             if (control == 1) {
                 print_input_help();
             } else if (control == 2) {
-                game_render(game, net->cfg.id,
+                render_game(game, net->cfg.id,
                             net->cfg.proto == NET_TCP ? "TCP" : "UDP",
                             net->cfg.has_ansi);
             } else if (control == 3) {
@@ -581,18 +678,20 @@ static int play_local_turn(Net *net, GameState *game, uint64_t *hashp,
         if (rc != 0) {
             return -1;
         }
+        spectator_server_publish(spectators, game);
         printf("[state] P%d turn %" PRIu32 " hash %016" PRIx64 "\n",
                net->cfg.id, turn, post_hash);
         fflush(stdout);
     }
 
-    game_render(game, net->cfg.id, net->cfg.proto == NET_TCP ? "TCP" : "UDP",
-                net->cfg.has_ansi);
+    render_game(game, net->cfg.id,
+                net->cfg.proto == NET_TCP ? "TCP" : "UDP", net->cfg.has_ansi);
     return 0;
 }
 
 static int wait_for_remote_turn(Net *net, GameState *game, uint64_t *hashp,
-                                LastApplied *last)
+                                LastApplied *last,
+                                SpectatorServer *spectators)
 {
     for (;;) {
         char line[NET_LINE_MAX];
@@ -607,6 +706,7 @@ static int wait_for_remote_turn(Net *net, GameState *game, uint64_t *hashp,
             return -1;
         }
         if (rc == 0) {
+            spectator_server_pump(spectators, game);
             continue;
         }
         if (proto_parse(line, &msg) != 0) {
@@ -617,7 +717,7 @@ static int wait_for_remote_turn(Net *net, GameState *game, uint64_t *hashp,
 
         if (msg.type == MSG_ACTION) {
             int applied = process_incoming_action(net, game, hashp, from_peer,
-                                                  &msg, last);
+                                                  &msg, last, spectators);
             if (applied < 0) {
                 return -1;
             }
@@ -626,7 +726,7 @@ static int wait_for_remote_turn(Net *net, GameState *game, uint64_t *hashp,
                        net->cfg.id, (uint32_t)(game->turn - 1),
                        game_hash(game));
                 fflush(stdout);
-                game_render(game, net->cfg.id,
+                render_game(game, net->cfg.id,
                             net->cfg.proto == NET_TCP ? "TCP" : "UDP",
                             net->cfg.has_ansi);
                 return 0; /* it may be our turn now */
@@ -641,7 +741,7 @@ static int wait_for_remote_turn(Net *net, GameState *game, uint64_t *hashp,
     }
 }
 
-static int run_game(Net *net)
+static int run_game(Net *net, SpectatorServer *spectators)
 {
     GameState game;
     uint64_t hash;
@@ -650,20 +750,26 @@ static int run_game(Net *net)
     int quit = 0;
 
     memset(&last, 0, sizeof(last));
-    game_init(&game, net->cfg.nplayers, net->cfg.game_id);
+    if (game_init_map(&game, net->cfg.nplayers, net->cfg.game_id,
+                      net->cfg.map_id) != 0) {
+        fprintf(stderr, "error: could not initialize selected map\n");
+        return 1;
+    }
     hash = game_hash(&game);
 
     printf("\nTank Duel P2P | game %" PRIu32 " | %s | P%d of %d\n",
            net->cfg.game_id, net->cfg.proto == NET_TCP ? "TCP" : "UDP",
            net->cfg.id, net->cfg.nplayers);
+    printf("Map: %s\n", game_map_name(game.map_id));
     printf("Initial state hash: %016" PRIx64 "\n", hash);
-    game_render(&game, net->cfg.id, net->cfg.proto == NET_TCP ? "TCP" : "UDP",
-                net->cfg.has_ansi);
+    render_game(&game, net->cfg.id,
+                net->cfg.proto == NET_TCP ? "TCP" : "UDP", net->cfg.has_ansi);
+    spectator_server_publish(spectators, &game);
     print_input_help();
 
     while (!game.finished) {
         if (game.current == net->cfg.id) {
-            int r = play_local_turn(net, &game, &hash, &last);
+            int r = play_local_turn(net, &game, &hash, &last, spectators);
             if (r < 0) {
                 rc = 1;
                 break;
@@ -673,7 +779,8 @@ static int run_game(Net *net)
                 break;
             }
         } else {
-            if (wait_for_remote_turn(net, &game, &hash, &last) != 0) {
+            if (wait_for_remote_turn(net, &game, &hash, &last,
+                                     spectators) != 0) {
                 rc = 1;
                 break;
             }
@@ -704,10 +811,81 @@ static int run_game(Net *net)
     return rc;
 }
 
+static int run_spectator(const NetConfig *cfg)
+{
+    SpectatorClient client;
+    char err[256];
+    int saw_final_state = 0;
+
+    ui_log("[spectator] connecting to %s:%d",
+           cfg->watch_host, cfg->watch_port);
+    if (spectator_client_connect(&client, cfg->watch_host, cfg->watch_port,
+                                 err, sizeof(err)) != 0) {
+        ui_log("[spectator] %s", err);
+        return 1;
+    }
+    ui_log("[spectator] connected; read-only view");
+
+    for (;;) {
+        char line[PROTO_LINE_MAX];
+        Message msg;
+        int rc;
+
+        if (ui_poll_quit()) {
+            break;
+        }
+        rc = spectator_client_next(&client, line, sizeof(line), 100);
+        if (rc < 0) {
+            if (saw_final_state) {
+                break;
+            }
+            ui_log("[spectator] host closed the feed before game completion");
+            spectator_client_close(&client);
+            return 1;
+        }
+        if (rc == 0) {
+            continue;
+        }
+        if (proto_parse(line, &msg) != 0 || msg.type != MSG_STATE) {
+            ui_log("[spectator] invalid state snapshot received");
+            spectator_client_close(&client);
+            return 1;
+        }
+        {
+            GameState game;
+            if (game_init_map(&game, msg.nplayers, msg.game_id,
+                              msg.map_id) != 0) {
+                ui_log("[spectator] snapshot has invalid game configuration");
+                spectator_client_close(&client);
+                return 1;
+            }
+            game.turn = msg.turn;
+            game.current = msg.current;
+            game.finished = msg.finished;
+            game.winner = msg.winner;
+            memcpy(game.tanks, msg.tanks, sizeof(game.tanks));
+            if (game_hash(&game) != msg.hash) {
+                ui_log("[spectator] snapshot hash mismatch; refusing inconsistent state");
+                spectator_client_close(&client);
+                return 1;
+            }
+            if (ui_is_active()) {
+                ui_render_game(&game, -1, "SPECTATOR");
+            } else {
+                game_render(&game, -1, "SPECTATOR", 0);
+            }
+            saw_final_state = game.finished;
+        }
+    }
+    spectator_client_close(&client);
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     NetConfig cfg;
     Net net;
+    SpectatorServer spectators;
     char err[256];
     int parsed;
     int rc;
@@ -721,14 +899,35 @@ int main(int argc, char **argv)
         return 2;
     }
 
+    if (ui_init(cfg.use_ui) != 0) {
+        fprintf(stderr, "error: could not initialize ncurses terminal UI\n");
+        return 1;
+    }
+    if (cfg.watch_mode) {
+        rc = run_spectator(&cfg);
+        ui_shutdown();
+        return rc;
+    }
+
+    if (spectator_server_init(&spectators, cfg.spectator_port,
+                              err, sizeof(err)) != 0) {
+        ui_shutdown();
+        fprintf(stderr, "spectator setup failed: %s\n", err);
+        return 1;
+    }
+
     signal(SIGPIPE, SIG_IGN);
 
     if (net_setup(&net, &cfg, err, sizeof(err)) != 0) {
+        spectator_server_close(&spectators);
+        ui_shutdown();
         fprintf(stderr, "network setup failed: %s\n", err);
         return 1;
     }
 
-    rc = run_game(&net);
+    rc = run_game(&net, &spectators);
     net_close(&net);
+    spectator_server_close(&spectators);
+    ui_shutdown();
     return rc;
 }

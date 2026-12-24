@@ -39,7 +39,7 @@ Linux, écrit en C11.
 | Vérification par les récepteurs (règles + tour de l'émetteur) | `game_validate` + contrôle d'identité, de séquence, de hash et de tour |
 | États locaux identiques, divergence détectable | Chaîne de hachage (`prev_hash`), `ACK` avec `post_hash`, messages `[DIVERGENCE]` et arrêt du jeu |
 | Implémentation Linux en C, 2 pairs en TCP puis UDP | C11, sockets POSIX, même protocole applicatif pour TCP et UDP |
-| Extension d'un pair vers plusieurs pairs | 2 à 4 joueurs réels (pas de spectateur nécessaire) |
+| Extension vers plusieurs pairs et spectateurs | 2 à 4 joueurs P2P ; un observateur reçoit un flux d'état TCP en lecture seule |
 | Captures et analyse Wireshark | Procédure de capture, filtres et grille d'analyse au § 6 |
 | Au moins deux scénarios d'exploitation détaillés | Trois scénarios détaillés au § 7 |
 
@@ -84,9 +84,11 @@ ne transmet donc que les actions et les hash de contrôle, pas le plateau comple
 
 | Fichier | Rôle |
 |---|---|
-| `src/game.h`, `src/game.c` | Types du jeu, plateau 11 × 11, règles, validation, application d'une action, hash d'état, affichage ANSI/ASCII |
-| `src/protocol.h`, `src/protocol.c` | Structures `Message`, formatage et analyse stricte des cinq messages |
+| `src/game.h`, `src/game.c` | Types du jeu, quatre modes de carte, règles, validation, hash et rendu texte |
+| `src/protocol.h`, `src/protocol.c` | Structures `Message`, formatage et analyse stricte des messages de jeu et d'observation |
 | `src/net.h`, `src/net.c` | Configuration réseau, topologie TCP, `HELLO`, sockets UDP, sondage `poll`, tampons de réception par pair |
+| `src/spectator.h`, `src/spectator.c` | Flux TCP de snapshots d'état en lecture seule |
+| `src/ui.h`, `src/ui.c` | Interface ncurses colorée, saisie clavier, journal de partie et mode ASCII |
 | `src/main.c` | Analyse des arguments, boucle de jeu, tour local, attente des actions distantes, attente des `ACK`, détection de divergence |
 | `tests/test_game.c` | Tests unitaires C (règles, hash, aller-retour du protocole, entrées malformées) |
 | `tests/integration.py` | Lance de vrais pairs sur la boucle locale et vérifie leur convergence |
@@ -98,23 +100,31 @@ ne transmet donc que les actions et les hash de contrôle, pas le plateau comple
 
 ### 2.3 Choix techniques
 
-- **C11 et sockets POSIX uniquement** : aucune bibliothèque externe, donc
-  compilation immédiate sur les machines de TP et fonctionnement en SSH.
-- **Interface terminal ASCII/ANSI** : pas de ncurses ni de SDL ; le plateau est
-  lisible dans n'importe quel terminal, y compris sans couleur (`--no-ansi`).
+- **C11 et sockets POSIX** : le réseau ne requiert aucune bibliothèque tierce.
+- **Interface ncurses** : plateau agrandi, coordonnées, couleurs par joueur,
+  état des chars, points de vie et journal. `--plain-ui` conserve un mode texte
+  pour les tests automatisés et les terminaux sans ncurses.
+- **Cartes déterministes** : trois cartes dessinées à la main et une carte
+  générée de façon symétrique à partir de l'identifiant de partie.
+- **Spectateurs passifs** : un pair peut publier des snapshots via un port TCP
+  supplémentaire ; l'observateur ne joue pas et ne vote pas sur les ACK.
 - **Protocole en lignes ASCII** : facile à déboguer, à capturer dans Wireshark
   et à exploiter dans le cadre de l'analyse de sécurité demandée.
 - **Tour par tour** : un seul émetteur à la fois, ce qui simplifie la cohérence
   et correspond au vocabulaire de l'énoncé.
-- **2 à 4 joueurs** : l'extension multi-pairs est réalisée par de vrais joueurs
-  supplémentaires, ce que l'énoncé autorise explicitement.
+- **2 à 4 joueurs et observateurs** : plusieurs vrais joueurs participent au
+  graphe P2P ; les spectateurs suivent un flux de lecture séparé.
 
 ---
 
 ## 3. Règles du jeu
 
-- Plateau de 11 × 11 cases. La bordure extérieure et les murs internes sont
-  fixes et symétriques (caractère `#`). Les placements de départ sont :
+- Plateau de 11 × 11 cases. La bordure est solide, les murs dépendent de la
+  carte choisie et restent symétriques afin de préserver des départs équilibrés.
+  Les cartes disponibles sont `classic`, `crossroads`, `fortress` et `random`.
+  Cette dernière est générée de manière déterministe depuis `--game`, ce qui
+  garantit que tous les pairs chargent la même géométrie. Les placements de
+  départ sont :
 
 ```text
 ###########
@@ -169,11 +179,12 @@ champ manquant, supplémentaire, inconnu ou hors bornes.
 
 | Message | Format |
 |---|---|
-| `HELLO` | `HELLO TANKDUEL/1 <id> <nplayers> <game_id>` |
+| `HELLO` | `HELLO TANKDUEL/2 <id> <nplayers> <game_id> <map_id>` |
 | `ACTION` | `ACTION <game_id> <turn> <player> <ROT_L\|ROT_R\|MOVE\|FIRE> <prev_hash>` |
 | `ACK` | `ACK <game_id> <turn> <post_hash>` |
 | `REJECT` | `REJECT <game_id> <turn> <player> <reason>` |
 | `BYE` | `BYE <game_id>` |
+| `STATE` | `STATE <game_id> <map_id> <nplayers> <turn> <current> <finished> <winner> <hash> <tank snapshots>` (spectateurs uniquement) |
 
 - `turn` est un entier non signé sur 32 bits, **numéroté à partir de 0** :
   c'est le nombre d'actions déjà appliquées. La première action a donc `turn 0`.
@@ -183,6 +194,8 @@ champ manquant, supplémentaire, inconnu ou hors bornes.
   de la connexion TCP, ou couple (adresse IP, port) source UDP configuré comme
   pair. Un pair ne peut donc pas se faire passer pour un autre en changeant
   simplement le champ `player`.
+- `map_id` identifie la carte partagée : `1` classique, `2` crossroads,
+  `3` fortress, `4` aléatoire déterministe à partir de `game_id`.
 - Raisons de `REJECT` émises par le programme : `not_your_turn`,
   `wrong_sequence`, `game_over`, `sender_mismatch`, `hash_mismatch`,
   `bad_player`, `dead_player`, `bad_action`, `blocked`.
@@ -190,8 +203,8 @@ champ manquant, supplémentaire, inconnu ou hors bornes.
 Exemple réel de début de partie (2 joueurs, partie 101) :
 
 ```text
-HELLO TANKDUEL/1 0 2 101
-HELLO TANKDUEL/1 1 2 101
+HELLO TANKDUEL/2 0 2 101 1
+HELLO TANKDUEL/2 1 2 101 1
 ACTION 101 0 0 MOVE 870b3166982dc989
 ACK 101 0 755b12b3728bd870
 ```
@@ -205,7 +218,8 @@ ACK 101 0 755b12b3728bd870
   obtient exactement N(N−1)/2 connexions, sans doublon.
 - La connexion sortante envoie `HELLO` dès `connect` ; le côté qui accepte lit
   ce `HELLO`, vérifie que l'identifiant correspond à un pair configuré, que
-  `nplayers` et `game_id` sont identiques, puis répond par son propre `HELLO`.
+  `nplayers`, `game_id` et `map_id` sont identiques, puis répond par son propre
+  `HELLO`.
   Un dépassement de délai (15 s en connexion/lecture, 20 s en acceptation) ou
   un `HELLO` incohérent interrompt le démarrage.
 - Les messages sont ensuite découpés par ligne sur chaque connexion. Un EOF, une
@@ -228,7 +242,22 @@ sont assurées par l'application :
   l'`ACK` mémorisé, à condition que le hash courant soit toujours le hash
   mémorisé. Une copie altérée ou ancienne est refusée (`wrong_sequence`).
 
-### 4.4 Déroulement d'un tour
+Les pairs UDP n'ont pas de `HELLO` de connexion. Si les cartes diffèrent, le
+premier `ACTION` porte un `prev_hash` différent et le pair récepteur signale
+`hash_mismatch` avant d'appliquer l'action.
+
+### 4.4 Observateurs en lecture seule
+
+Un joueur peut ouvrir un port TCP additionnel avec `--spectator-port`. La
+commande `--spectate HOST:PORT` se connecte à ce flux. L'hôte envoie une ligne
+`STATE` initiale puis un snapshot après chaque action. Chaque snapshot contient
+la carte, l'ordre de jeu, les positions/directions/HP/états des quatre slots et
+le hash ; le spectateur reconstruit la carte et vérifie ce hash avant affichage.
+Il n'est pas un joueur P2P : il n'envoie aucune action ni aucun ACK et ne change
+pas le nombre de joueurs ou les règles de consensus. Le flux est TCP, même pour
+une partie UDP.
+
+### 4.5 Déroulement d'un tour
 
 ```text
 Pair actif A                       Pair B (récepteur)
@@ -261,7 +290,7 @@ Tant qu'un pair attend les `ACK` de sa propre action, toute `ACTION` reçue est
 refusée et il ne peut donc pas avancer avant que le tour soit confirmé par tous.
 Les `ACK` et `REJECT` périmés (autre tour) sont ignorés.
 
-### 4.5 Ordre de validation d'une `ACTION` reçue
+### 4.6 Ordre de validation d'une `ACTION` reçue
 
 1. `game_id` identique, sinon rejet silencieux.
 2. `player` égal à l'émetteur réseau, sinon `REJECT sender_mismatch`.
@@ -340,13 +369,14 @@ sortie 1.
 
 Commande : `make test`. Le programme de test vérifie l'état initial, les règles
 de validation, les déplacements bloqués, les tirs, l'élimination, l'ordre de jeu
-à 3 et 4 joueurs, le déterminisme du hash, l'aller-retour des cinq messages et
-le refus d'entrées malformées.
+à 3 et 4 joueurs, les quatre modes de carte et leur reproductibilité, le hash,
+l'aller-retour des messages de jeu et des snapshots, ainsi que le refus
+d'entrées malformées.
 
 Résultat réellement obtenu sur la machine de développement :
 
 ```text
-All 163 unit checks passed.
+All 286 unit checks passed.
 ```
 
 ### 6.2 Tests d'intégration multi-processus
@@ -354,18 +384,25 @@ All 163 unit checks passed.
 Commande : `make integration`. Le script Python lance de vrais processus
 `./tank_battle` sur `127.0.0.1`, envoie les commandes sur leur entrée standard
 et lit leurs sorties. Il vérifie qu'après chaque tour tous les pairs annoncent
-le même hash.
+le même hash, teste les cartes non classiques et reçoit un snapshot spectateur.
 
-Résultats réellement obtenus :
+État de validation :
 
-| Test | Transport | Joueurs | Durée | Hash final / observé | Statut |
+| Test | Transport | Joueurs | Durée | Résultat | Statut |
 |---|---|---|---|---|---|
-| Partie complète | TCP | 2 | 13 actions | `4197d8a8d1555ef4` (vainqueur P0) | réussite |
-| Partie complète | UDP | 2 | 13 actions | `4197d8a8d1555ef4` (vainqueur P0) | réussite |
-| Convergence | TCP | 4 | 9 tours | `af61a3dc04b63c99` | réussite |
-| Convergence | UDP | 3 | 7 tours | `4b5df18b9069fdc7` | réussite |
+| Tests unitaires | local | — | 286 vérifications | réussite | vérifié |
+| Partie complète | TCP | 2 | 13 actions | ancien hash de référence `4197d8a8d1555ef4` | à revalider |
+| Partie complète | UDP | 2 | 13 actions | ancien hash de référence `4197d8a8d1555ef4` | à revalider |
+| Convergence | TCP | 4 | 9 tours, crossroads | à relever après `make integration` | à exécuter |
+| Convergence | UDP | 3 | 7 tours, random | à relever après `make integration` | à exécuter |
+| Snapshot observateur | TCP feed | 2 joueurs + 1 observateur | 1 tour, fortress | comparer le hash au pair | à exécuter |
 
-Précisions importantes :
+La suite d'intégration a été étendue aux cartes et au flux observateur, mais
+n'a pas été relancée après ces changements. Exécutez `make check` et remplacez
+les statuts en attente par les sorties réellement observées avant la remise.
+
+Références de la version précédente, à confirmer en exécutant la nouvelle
+suite :
 
 - Le hash initial d'une partie à 2 joueurs (identique quel que soit le
   transport) est `870b3166982dc989`.
@@ -377,7 +414,7 @@ Précisions importantes :
   tous les pairs restent alignés. Ce ne sont pas des parties complètes. Les
   règles de combat à 3 et 4 joueurs sont couvertes par les tests unitaires.
 
-Extrait de sortie du test complet à 2 joueurs :
+Ancien extrait de sortie (ne remplace pas les nouveaux résultats de `make check`) :
 
 ```text
 [TEST] TCP 2-player full game
@@ -425,6 +462,12 @@ Partie à 3 ou 4 joueurs sur une même machine (ou plusieurs machines du réseau
 de TP), avec les hash identiques sur chaque terminal.
 ```
 
+```text
+[CAPTURE D'ÉCRAN 6 — À INSÉRER]
+Vue ncurses du spectateur, sans saisie de tour, affichant la même carte et le
+même hash que les joueurs.
+```
+
 ---
 
 ## 7. Captures et analyse Wireshark
@@ -446,6 +489,9 @@ sudo tshark -i lo -f "tcp port 5000 or tcp port 5001" -w captures/tcp-demo.pcapn
 
 # UDP : partie à 2 joueurs sur les ports 6000 et 6001
 sudo tshark -i lo -f "udp port 6000 or udp port 6001" -w captures/udp-demo.pcapng
+
+# Flux observateur TCP optionnel sur le port 5102
+sudo tshark -i lo -f "tcp port 5102" -w captures/spectator-demo.pcapng
 ```
 
 3. Dans deux autres terminaux, lancer les deux pairs (voir `Readme.txt`), jouer
@@ -467,9 +513,10 @@ tcp.flags.syn == 1 || tcp.flags.fin == 1 || tcp.flags.reset == 1
 frame contains "ACTION"
 frame contains "ACK"
 frame contains "HELLO"
+frame contains "STATE"
 ```
 
-Wireshark ne connaît pas le protocole `TANKDUEL/1` : le payload apparaît dans
+Wireshark ne connaît pas le protocole `TANKDUEL/2` : le payload apparaît dans
 « Data » (UDP) ou dans le flux TCP. Pour lire un échange complet :
 `Analyze → Follow → TCP Stream` en TCP ; pour UDP, sélectionner chaque
 datagramme et lire le champ « Data ».
@@ -499,6 +546,9 @@ Points à faire apparaître :
   dans la capture et les comparer aux lignes `[send]`, `[action]` et `[state]`
   des terminaux. Le hash de l'`ACK` doit être identique au hash `[send]` de
   l'émetteur.
+- **Observateur** : relever le snapshot `STATE` TCP et comparer son hash, son
+  numéro de tour et le champ de carte avec l'état P2P affiché. Ce flux est
+  distinct du transport de jeu (il reste TCP pour une partie UDP).
 - **Fin de partie** : montrer l'absence de message de résultat : chaque pair
   déduit la fin de partie localement après la dernière action, ce qui est
   cohérent avec l'absence de serveur central.
@@ -616,7 +666,9 @@ information (avantage de jeu, ciblage, ou préparation de l'attaque 8.1).
 
 **Pourquoi c'est possible.** Tous les messages sont en ASCII et non chiffrés.
 Chaque `ACTION` contient le joueur, l'action, le numéro de tour et le hash de
-l'état précédent. Le plateau initial est fixé par le programme.
+l'état précédent. Le plateau initial est déterminé par `map_id` ; pour
+`random`, le `game_id` fournit une graine reproductible que les captures HELLO
+et les hash permettent de vérifier.
 
 **Étapes.**
 
@@ -728,7 +780,7 @@ ouvrir une nouvelle attaque.
 | Arrêt sur divergence | jeu interrompu, pas de réconciliation | négociation d'un état de référence ou redémarrage explicite |
 | Pas de traversée NAT | limite l'usage à un même réseau ou à des ports redirigés | STUN/TURN, ou échange d'adresses via un rendez-vous non centralisé |
 | Identifiants fixes par arguments | pas de découverte automatique des pairs | annuaire local, multicast de découverte (avec authentification) |
-| Interface terminal | pas de souris ni de graphismes | interface ncurses ou SDL, sans changer le protocole |
+| Interface terminal | pas de souris ni d'animation de déplacement | interface graphique SDL, sans changer le protocole |
 
 Le projet atteint donc le périmètre demandé : jeu pair à pair jouable, protocole
 spécifié, cohérence vérifiée et divergence détectable, avec une base saine pour
@@ -740,7 +792,9 @@ les extensions de sécurité.
 
 Tank Duel P2P est un jeu de chars tour par tour entièrement décentralisé : chaque
 pair conserve l'état complet, diffuse ses actions et vérifie celles des autres.
-Le même code fonctionne en TCP et en UDP, de 2 à 4 joueurs, et les tests
+Le même code fonctionne en TCP et en UDP, de 2 à 4 joueurs avec des
+observateurs passifs, propose trois cartes conçues et une carte aléatoire
+déterministe, et les tests
 automatisés montrent que les pairs convergent vers le même hash, y compris
 entre TCP et UDP pour une même partie. Le caractère volontairement non
 authentifié du protocole permet l'analyse Wireshark et les scénarios
@@ -753,7 +807,7 @@ authentifiée) montrent le chemin vers une version sûre.
 
 ```bash
 make                       # compile ./tank_battle
-make test                  # 163 vérifications unitaires
+make test                  # 286 vérifications unitaires
 make integration           # tests multi-processus TCP/UDP
 make check                 # les deux
 make clean                 # nettoie les fichiers générés
@@ -772,6 +826,9 @@ make clean                 # nettoie les fichiers générés
               --peer 1=127.0.0.1:6001
 ./tank_battle --proto udp --id 1 --players 2 --game 101 --port 6001 \
               --peer 0=127.0.0.1:6000
+
+# Exemple spectateur, avec --spectator-port 5102 sur le pair hôte
+./tank_battle --spectate 127.0.0.1:5102
 ```
 
 ## Annexe B — Liste de vérification avant remise
@@ -780,7 +837,7 @@ make clean                 # nettoie les fichiers générés
 - [ ] Les noms, prénoms et numéros étudiants sont complétés dans `README.md`,
       `Readme.txt` et ce rapport.
 - [ ] `make clean && make check` réussit sur une machine de TP.
-- [ ] Les captures d'écran 1 à 5 sont insérées dans le § 6.3.
+- [ ] Les captures d'écran 1 à 6 sont insérées dans le § 6.3.
 - [ ] Les captures Wireshark TCP et UDP sont ajoutées dans `captures/` et
       analysées dans les tableaux du § 7.
 - [ ] Les scénarios d'exploitation ont été rejoués en laboratoire isolé et les

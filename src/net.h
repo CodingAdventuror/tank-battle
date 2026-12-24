@@ -22,8 +22,14 @@ typedef struct {
     int id;
     int nplayers;
     uint32_t game_id;
+    int map_id;
     int port;
     int has_ansi;
+    int use_ui;
+    int spectator_port;
+    int watch_mode;
+    char watch_host[PEER_HOST_MAX];
+    int watch_port;
     struct {
         int id;
         char host[PEER_HOST_MAX];

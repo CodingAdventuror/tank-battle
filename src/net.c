@@ -16,6 +16,10 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "ui.h"
+
+#define printf ui_log
+
 #ifndef MSG_NOSIGNAL
 #define MSG_NOSIGNAL 0
 #endif
@@ -189,7 +193,7 @@ static int tcp_send_hello(int fd, const Net *net, char *err, size_t err_cap)
     char out[PROTO_LINE_MAX];
 
     if (proto_format_hello(out, sizeof(out), net->cfg.id, net->cfg.nplayers,
-                           net->cfg.game_id) < 0 ||
+                           net->cfg.game_id, net->cfg.map_id) < 0 ||
         send_all(fd, out, strlen(out)) != 0) {
         snprintf(err, err_cap, "could not send HELLO");
         return -1;
@@ -219,7 +223,8 @@ static int tcp_handshake(int fd, const Net *net, int expected_peer, char *err,
                  msg.peer_id, expected_peer);
         return -1;
     }
-    if (msg.nplayers != net->cfg.nplayers || msg.game_id != net->cfg.game_id) {
+    if (msg.nplayers != net->cfg.nplayers || msg.game_id != net->cfg.game_id ||
+        msg.map_id != net->cfg.map_id) {
         snprintf(err, err_cap, "HELLO configuration mismatch");
         return -1;
     }
@@ -316,7 +321,7 @@ static int tcp_accept_one(Net *net, char *err, size_t err_cap)
         }
         if (msg.peer_id >= net->cfg.id || msg.peer_id < 0 ||
             msg.nplayers != net->cfg.nplayers ||
-            msg.game_id != net->cfg.game_id) {
+            msg.game_id != net->cfg.game_id || msg.map_id != net->cfg.map_id) {
             close(fd);
             continue;
         }
@@ -352,6 +357,11 @@ int net_setup(Net *net, const NetConfig *cfg, char *err, size_t err_cap)
     if (cfg->nplayers < MIN_PLAYERS || cfg->nplayers > MAX_PLAYERS) {
         snprintf(err, err_cap, "players must be between %d and %d",
                  MIN_PLAYERS, MAX_PLAYERS);
+        return -1;
+    }
+    if (cfg->map_id < MAP_CLASSIC || cfg->map_id > MAP_RANDOM) {
+        snprintf(err, err_cap, "map id must be between %d and %d",
+                 MAP_CLASSIC, MAP_RANDOM);
         return -1;
     }
     if (cfg->id < 0 || cfg->id >= cfg->nplayers) {

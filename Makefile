@@ -3,9 +3,10 @@ CC ?= gcc
 CPPFLAGS ?= -Isrc
 CFLAGS ?= -std=c11 -Wall -Wextra -Wpedantic -Wshadow -O2
 LDFLAGS ?=
+LDLIBS ?= -lncurses
 
 TARGET := tank_battle
-SRC := src/main.c src/net.c src/protocol.c src/game.c
+SRC := src/main.c src/net.c src/protocol.c src/game.c src/spectator.c src/ui.c
 OBJ := $(SRC:.c=.o)
 DEPS := $(OBJ:.o=.d)
 
@@ -17,7 +18,7 @@ INTEGRATION := tests/integration.py
 all: $(TARGET)
 
 $(TARGET): $(OBJ)
-	$(CC) $(CFLAGS) $(OBJ) $(LDFLAGS) -o $@
+	$(CC) $(CFLAGS) $(OBJ) $(LDFLAGS) $(LDLIBS) -o $@
 
 src/%.o: src/%.c
 	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -MP -c $< -o $@

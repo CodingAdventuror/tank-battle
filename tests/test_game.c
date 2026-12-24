@@ -236,6 +236,38 @@ static void test_four_player_order(void)
     CHECK(g.finished == 0);
 }
 
+static void test_map_selection(void)
+{
+    GameState maps[4];
+    GameState random_copy;
+    int map;
+    int i;
+
+    for (map = MAP_CLASSIC; map <= MAP_RANDOM; map++) {
+        CHECK(game_init_map(&maps[map - 1], 4, 314, map) == 0);
+        CHECK(maps[map - 1].map_id == map);
+        for (i = 0; i < MAX_PLAYERS; i++) {
+            CHECK(maps[map - 1].board[maps[map - 1].tanks[i].y]
+                                      [maps[map - 1].tanks[i].x] == '.');
+        }
+        CHECK(strcmp(game_map_name(map), "Unknown") != 0);
+    }
+    CHECK(memcmp(maps[0].board, maps[1].board, sizeof(maps[0].board)) != 0);
+    CHECK(memcmp(maps[0].board, maps[2].board, sizeof(maps[0].board)) != 0);
+    CHECK(memcmp(maps[1].board, maps[2].board, sizeof(maps[0].board)) != 0);
+    CHECK(game_init_map(&random_copy, 4, 314, MAP_RANDOM) == 0);
+    CHECK(memcmp(maps[3].board, random_copy.board,
+                 sizeof(random_copy.board)) == 0);
+    CHECK(game_init_map(&random_copy, 2, 314, 99) == -1);
+    for (i = 1; i < BOARD_H - 1; i++) {
+        int x;
+        for (x = 1; x < BOARD_W - 1; x++) {
+            CHECK(maps[3].board[i][x] ==
+                  maps[3].board[BOARD_H - 1 - i][BOARD_W - 1 - x]);
+        }
+    }
+}
+
 static void test_action_names(void)
 {
     static const Action actions[] = {ACT_ROT_L, ACT_ROT_R, ACT_MOVE, ACT_FIRE};
@@ -256,13 +288,15 @@ static void test_action_names(void)
 static void test_protocol_roundtrip(void)
 {
     char buf[PROTO_LINE_MAX];
+    GameState game;
     Message m;
 
-    CHECK(proto_format_hello(buf, sizeof(buf), 2, 4, 99) > 0);
-    CHECK(strcmp(buf, "HELLO TANKDUEL/1 2 4 99\n") == 0);
+    CHECK(proto_format_hello(buf, sizeof(buf), 2, 4, 99,
+                             MAP_CROSSROADS) > 0);
+    CHECK(strcmp(buf, "HELLO TANKDUEL/2 2 4 99 2\n") == 0);
     CHECK(proto_parse(buf, &m) == 0);
     CHECK(m.type == MSG_HELLO && m.peer_id == 2 && m.nplayers == 4 &&
-          m.game_id == 99);
+          m.game_id == 99 && m.map_id == MAP_CROSSROADS);
 
     CHECK(proto_format_action(buf, sizeof(buf), 99, 42, 2, ACT_FIRE,
                               UINT64_C(0x0123456789abcdef)) > 0);
@@ -287,6 +321,16 @@ static void test_protocol_roundtrip(void)
     CHECK(proto_format_bye(buf, sizeof(buf), 99) > 0);
     CHECK(proto_parse(buf, &m) == 0);
     CHECK(m.type == MSG_BYE && m.game_id == 99);
+
+    CHECK(game_init_map(&game, 3, 99, MAP_RANDOM) == 0);
+    CHECK(game_apply(&game, 0, ACT_ROT_R) == 0);
+    CHECK(proto_format_state(buf, sizeof(buf), &game) > 0);
+    CHECK(proto_parse(buf, &m) == 0);
+    CHECK(m.type == MSG_STATE && m.game_id == game.game_id &&
+          m.map_id == game.map_id && m.nplayers == game.nplayers &&
+          m.turn == game.turn && m.current == game.current &&
+          m.hash == game_hash(&game));
+    CHECK(memcmp(m.tanks, game.tanks, sizeof(game.tanks)) == 0);
 }
 
 static void test_protocol_rejects_bad_input(void)
@@ -296,7 +340,8 @@ static void test_protocol_rejects_bad_input(void)
     char tiny[16];
 
     CHECK(proto_parse("", &m) == -1);
-    CHECK(proto_parse("HELLO TANKDUEL/2 0 2 1\n", &m) == -1);
+    CHECK(proto_parse("HELLO TANKDUEL/1 0 2 1\n", &m) == -1);
+    CHECK(proto_parse("HELLO TANKDUEL/2 0 2 1 9\n", &m) == -1);
     CHECK(proto_parse("HELLO TANKDUEL/1 2 2 1\n", &m) == -1);
     CHECK(proto_parse("HELLO TANKDUEL/1 0 1 1\n", &m) == -1);
     CHECK(proto_parse("ACTION 1 0 0 TELEPORT 0000000000000000\n", &m) == -1);
@@ -308,9 +353,12 @@ static void test_protocol_rejects_bad_input(void)
     CHECK(proto_parse("BYE 0\n", &m) == -1);
     CHECK(proto_parse("NOPE 1 2 3\n", &m) == -1);
     CHECK(proto_parse(NULL, &m) == -1);
-    CHECK(proto_parse("HELLO TANKDUEL/1 0 2 1\n", NULL) == -1);
+    CHECK(proto_parse("HELLO TANKDUEL/2 0 2 1 1\n", NULL) == -1);
 
-    CHECK(proto_format_hello(tiny, sizeof(tiny), 0, 2, 1) == -1);
+    CHECK(proto_format_hello(tiny, sizeof(tiny), 0, 2, 1,
+                              MAP_CLASSIC) == -1);
+    CHECK(proto_parse("STATE 99 4 2 1 0 0 -1 0000000000000000\n",
+                      &m) == -1);
     CHECK(proto_format_action(buf, sizeof(buf), 1, 0, 0, 99, 0) == -1);
     CHECK(proto_format_action(buf, sizeof(buf), 1, 0, 0, ACT_MOVE, 0) == -1);
 }
@@ -324,6 +372,7 @@ int main(void)
     test_combat_to_victory();
     test_three_players_skip_dead();
     test_four_player_order();
+    test_map_selection();
     test_action_names();
     test_protocol_roundtrip();
     test_protocol_rejects_bad_input();
