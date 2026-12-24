@@ -1,13 +1,32 @@
-# Project notes
+# Notes sur le projet
 
 ## Tank Duel P2P
 
-- University networking project: turn-based 2D tank battle in the Linux terminal, C11, no central server.
-- Supports TCP and UDP, 2–4 players, four deterministic map modes, a ncurses HUD, and read-only spectators. Game protocol `TANKDUEL/2` uses 512-byte ASCII lines.
-- Files: `src/game.*` (rules, maps, state, hash), `src/protocol.*` (format/parse), `src/net.*` (TCP topology/HELLO, UDP polling), `src/spectator.*` (read-only TCP snapshots), `src/ui.*` (ncurses/plain UI), `src/main.c`, `tests/test_game.c`, `tests/integration.py`.
-- Build/test: `make`, `make test` (286 checks), `make integration` (real TCP/UDP peers, maps, spectator), `make check`. Build requires `libncurses-dev`.
-- Classic-map baseline hashes remain 2P initial `870b3166982dc989` and full 2P final `4197d8a8d1555ef4` over TCP and UDP.
-- Required deliverables: C sources, `Makefile`, `Readme.txt`, report (`docs/RAPPORT.md`), protocol spec (`docs/PROTOCOL.md`), screenshots and Wireshark captures (user must produce own captures/screenshots; none are stored here).
-- No authentication/encryption by design, so Wireshark and attack scenarios are meaningful. Do not claim captures or attacks were executed.
-- The remote is `https://github.com/CodingAdventuror/tank-battle` (empty at project creation). This workspace has no GitHub credentials; the user pushes from a local clone. Do not inspect credentials.
-- Two binômes may not pick the same game: remind the user to confirm "Tank battle" on the shared course spreadsheet.
+- Projet universitaire de reseaux : jeu de chars 2D au tour par tour dans un
+  terminal Linux, ecrit en C11 et sans serveur central.
+- Prend en charge TCP et UDP, 2 a 4 joueurs, quatre modes de carte deterministes,
+  une interface ncurses et des spectateurs en lecture seule. Le protocole
+  applicatif `TANKDUEL/4` utilise des lignes ASCII de 512 octets maximum.
+- Fichiers : `src/game.*` (regles, cartes, etat, hash), `src/protocol.*`
+  (formatage/analyse), `src/net.*` (topologie TCP/HELLO, sondage UDP),
+  `src/spectator.*` (snapshots TCP en lecture seule), `src/ui.*`
+  (interface ncurses/texte), `src/main.c`, `tests/test_game.c` et
+  `tests/integration.py`.
+- Compilation et tests : `make`, `make test`, `make integration`, `make check`.
+  La compilation necessite `libncurses-dev`.
+- Les resultats de tests anterieurs ne couvrent pas les dernieres modifications
+  de regles et de traduction. Ne pas annoncer que la suite actuelle a reussi.
+  L'utilisateur a demande a lancer `make check` manuellement ; ne pas executer
+  cette cible sans nouvelle demande explicite.
+- Livrables attendus : sources C, `Makefile`, `Readme.txt`, rapport
+  (`docs/RAPPORT.md`), specification du protocole (`docs/PROTOCOL.md`), captures
+  d'ecran et traces Wireshark. L'utilisateur doit produire ses propres captures ;
+  aucune n'est stockee ici. Ne pas pretendre que des captures ou attaques ont
+  ete realisees.
+- Aucune authentification ni aucun chiffrement ne sont prevus ; l'analyse
+  Wireshark et les scenarios d'attaque sont donc pertinents.
+- Depot distant : `https://github.com/CodingAdventuror/tank-battle`. L'espace
+  de travail ne contient pas d'identifiants GitHub ; l'utilisateur pousse
+  depuis son clone local. Ne pas chercher d'identifiants.
+- Deux binomes ne peuvent pas choisir le meme jeu : rappeler a l'utilisateur
+  de confirmer « Tank battle » dans le tableur partage du cours.

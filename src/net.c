@@ -195,7 +195,7 @@ static int tcp_send_hello(int fd, const Net *net, char *err, size_t err_cap)
     if (proto_format_hello(out, sizeof(out), net->cfg.id, net->cfg.nplayers,
                            net->cfg.game_id, net->cfg.map_id) < 0 ||
         send_all(fd, out, strlen(out)) != 0) {
-        snprintf(err, err_cap, "could not send HELLO");
+        snprintf(err, err_cap, "impossible d'envoyer HELLO");
         return -1;
     }
     return 0;
@@ -211,21 +211,21 @@ static int tcp_handshake(int fd, const Net *net, int expected_peer, char *err,
         return -1;
     }
     if (read_line_timeout(fd, in, sizeof(in), 15000) < 0) {
-        snprintf(err, err_cap, "timeout while waiting for HELLO");
+        snprintf(err, err_cap, "delai d'attente depasse en attendant HELLO");
         return -1;
     }
     if (proto_parse(in, &msg) != 0 || msg.type != MSG_HELLO) {
-        snprintf(err, err_cap, "invalid HELLO received");
+        snprintf(err, err_cap, "HELLO recu invalide");
         return -1;
     }
     if (msg.peer_id != expected_peer) {
-        snprintf(err, err_cap, "HELLO peer id mismatch (got %d, expected %d)",
+        snprintf(err, err_cap, "identifiant du pair HELLO incorrect (recu %d, attendu %d)",
                  msg.peer_id, expected_peer);
         return -1;
     }
     if (msg.nplayers != net->cfg.nplayers || msg.game_id != net->cfg.game_id ||
         msg.map_id != net->cfg.map_id) {
-        snprintf(err, err_cap, "HELLO configuration mismatch");
+        snprintf(err, err_cap, "configuration HELLO incoherente");
         return -1;
     }
     return 0;
@@ -242,7 +242,7 @@ static int tcp_connect_peer(Net *net, Peer *peer, char *err, size_t err_cap)
         int rc;
 
         if (fd < 0) {
-            snprintf(err, err_cap, "socket: %s", strerror(errno));
+            snprintf(err, err_cap, "socket : %s", strerror(errno));
             return -1;
         }
         flags = fcntl(fd, F_GETFL, 0);
@@ -274,7 +274,7 @@ static int tcp_connect_peer(Net *net, Peer *peer, char *err, size_t err_cap)
             }
             peer->fd = fd;
             peer->connected = 1;
-            printf("[tcp] connected to P%d at %s:%d\n", peer->id, peer->host,
+            printf("[tcp] connecte a P%d sur %s:%d\n", peer->id, peer->host,
                    peer->port);
             fflush(stdout);
             return 0;
@@ -284,9 +284,9 @@ static int tcp_connect_peer(Net *net, Peer *peer, char *err, size_t err_cap)
         sleep_ms(100);
     }
 
-    snprintf(err, err_cap, "could not connect to P%d at %s:%d (%s)", peer->id,
+    snprintf(err, err_cap, "impossible de se connecter a P%d sur %s:%d (%s)", peer->id,
              peer->host, peer->port,
-             last_errno != 0 ? strerror(last_errno) : "timeout");
+             last_errno != 0 ? strerror(last_errno) : "delai depasse");
     return -1;
 }
 
@@ -303,7 +303,7 @@ static int tcp_accept_one(Net *net, char *err, size_t err_cap)
         pfd.events = POLLIN;
         pfd.revents = 0;
         if (poll(&pfd, 1, 20000) <= 0) {
-            snprintf(err, err_cap, "timeout waiting for an incoming peer");
+            snprintf(err, err_cap, "delai d'attente depasse pour un pair entrant");
             return -1;
         }
         fd = accept(net->listen_fd, NULL, NULL);
@@ -311,7 +311,7 @@ static int tcp_accept_one(Net *net, char *err, size_t err_cap)
             if (errno == EINTR) {
                 continue;
             }
-            snprintf(err, err_cap, "accept: %s", strerror(errno));
+            snprintf(err, err_cap, "acceptation de connexion : %s", strerror(errno));
             return -1;
         }
         if (read_line_timeout(fd, in, sizeof(in), 8000) < 0 ||
@@ -336,7 +336,7 @@ static int tcp_accept_one(Net *net, char *err, size_t err_cap)
         }
         net->peers[idx].fd = fd;
         net->peers[idx].connected = 1;
-        printf("[tcp] accepted P%d (%s:%d)\n", net->peers[idx].id,
+        printf("[tcp] connexion acceptee de P%d (%s:%d)\n", net->peers[idx].id,
                net->peers[idx].host, net->peers[idx].port);
         fflush(stdout);
         return 0;
@@ -355,25 +355,25 @@ int net_setup(Net *net, const NetConfig *cfg, char *err, size_t err_cap)
     net->peer_count = cfg->peer_count;
 
     if (cfg->nplayers < MIN_PLAYERS || cfg->nplayers > MAX_PLAYERS) {
-        snprintf(err, err_cap, "players must be between %d and %d",
+        snprintf(err, err_cap, "le nombre de joueurs doit etre compris entre %d et %d",
                  MIN_PLAYERS, MAX_PLAYERS);
         return -1;
     }
     if (cfg->map_id < MAP_CLASSIC || cfg->map_id > MAP_RANDOM) {
-        snprintf(err, err_cap, "map id must be between %d and %d",
+        snprintf(err, err_cap, "l'identifiant de carte doit etre compris entre %d et %d",
                  MAP_CLASSIC, MAP_RANDOM);
         return -1;
     }
     if (cfg->id < 0 || cfg->id >= cfg->nplayers) {
-        snprintf(err, err_cap, "id must be between 0 and %d", cfg->nplayers - 1);
+        snprintf(err, err_cap, "l'identifiant doit etre compris entre 0 et %d", cfg->nplayers - 1);
         return -1;
     }
     if (cfg->port < 1 || cfg->port > 65535) {
-        snprintf(err, err_cap, "port must be between 1 and 65535");
+        snprintf(err, err_cap, "le port doit etre compris entre 1 et 65535");
         return -1;
     }
     if (cfg->peer_count != cfg->nplayers - 1) {
-        snprintf(err, err_cap, "expected %d --peer entries, got %d",
+        snprintf(err, err_cap, "%d options --peer attendues, %d recues",
                  cfg->nplayers - 1, cfg->peer_count);
         return -1;
     }
@@ -386,18 +386,18 @@ int net_setup(Net *net, const NetConfig *cfg, char *err, size_t err_cap)
         snprintf(peer->host, sizeof(peer->host), "%s", cfg->peers[i].host);
 
         if (peer->id < 0 || peer->id >= cfg->nplayers || peer->id == cfg->id) {
-            snprintf(err, err_cap, "invalid peer id %d", peer->id);
+            snprintf(err, err_cap, "identifiant de pair invalide : %d", peer->id);
             return -1;
         }
         for (j = 0; j < i; j++) {
             if (net->peers[j].id == peer->id) {
-                snprintf(err, err_cap, "duplicate peer id %d", peer->id);
+                snprintf(err, err_cap, "identifiant de pair en double : %d", peer->id);
                 return -1;
             }
         }
         if (resolve_ipv4(peer->host, peer->port, &peer->addr) != 0) {
-            snprintf(err, err_cap, "cannot resolve peer %d host '%s'", peer->id,
-                     peer->host);
+            snprintf(err, err_cap, "impossible de resoudre l'hote '%s' du pair %d",
+                     peer->host, peer->id);
             return -1;
         }
     }
@@ -407,7 +407,7 @@ int net_setup(Net *net, const NetConfig *cfg, char *err, size_t err_cap)
 
         net->udp_fd = socket(AF_INET, SOCK_DGRAM, 0);
         if (net->udp_fd < 0) {
-            snprintf(err, err_cap, "udp socket: %s", strerror(errno));
+            snprintf(err, err_cap, "socket UDP : %s", strerror(errno));
             return -1;
         }
         memset(&bind_addr, 0, sizeof(bind_addr));
@@ -415,7 +415,7 @@ int net_setup(Net *net, const NetConfig *cfg, char *err, size_t err_cap)
         bind_addr.sin_addr.s_addr = htonl(INADDR_ANY);
         bind_addr.sin_port = htons((uint16_t)cfg->port);
         if (bind(net->udp_fd, (struct sockaddr *)&bind_addr, sizeof(bind_addr)) != 0) {
-            snprintf(err, err_cap, "udp bind on port %d: %s", cfg->port,
+            snprintf(err, err_cap, "liaison UDP sur le port %d : %s", cfg->port,
                      strerror(errno));
             net_close(net);
             return -1;
@@ -423,14 +423,14 @@ int net_setup(Net *net, const NetConfig *cfg, char *err, size_t err_cap)
         for (i = 0; i < net->peer_count; i++) {
             net->peers[i].connected = 1;
         }
-        printf("[udp] listening on 0.0.0.0:%d\n", cfg->port);
+        printf("[udp] ecoute sur 0.0.0.0:%d\n", cfg->port);
         fflush(stdout);
         return 0;
     }
 
     net->listen_fd = socket(AF_INET, SOCK_STREAM, 0);
     if (net->listen_fd < 0) {
-        snprintf(err, err_cap, "tcp socket: %s", strerror(errno));
+        snprintf(err, err_cap, "socket TCP : %s", strerror(errno));
         return -1;
     }
     set_reuseaddr(net->listen_fd);
@@ -441,21 +441,21 @@ int net_setup(Net *net, const NetConfig *cfg, char *err, size_t err_cap)
         bind_addr.sin_addr.s_addr = htonl(INADDR_ANY);
         bind_addr.sin_port = htons((uint16_t)cfg->port);
         if (bind(net->listen_fd, (struct sockaddr *)&bind_addr, sizeof(bind_addr)) != 0) {
-            snprintf(err, err_cap, "tcp bind on port %d: %s", cfg->port,
+            snprintf(err, err_cap, "liaison TCP sur le port %d : %s", cfg->port,
                      strerror(errno));
             net_close(net);
             return -1;
         }
     }
     if (listen(net->listen_fd, cfg->nplayers) != 0) {
-        snprintf(err, err_cap, "listen: %s", strerror(errno));
+        snprintf(err, err_cap, "ecoute : %s", strerror(errno));
         net_close(net);
         return -1;
     }
-    printf("[tcp] listening on 0.0.0.0:%d\n", cfg->port);
+    printf("[tcp] ecoute sur 0.0.0.0:%d\n", cfg->port);
     fflush(stdout);
 
-    /* Lower ids connect to higher ids; higher ids accept lower ids. */
+    /* Les identifiants inferieurs se connectent aux superieurs, qui acceptent. */
     for (i = 0; i < net->peer_count; i++) {
         if (net->peers[i].id > cfg->id &&
             tcp_connect_peer(net, &net->peers[i], err, err_cap) != 0) {
@@ -471,7 +471,7 @@ int net_setup(Net *net, const NetConfig *cfg, char *err, size_t err_cap)
         }
     }
 
-    printf("[tcp] all %d peer connection(s) ready\n", net->peer_count);
+    printf("[tcp] les %d connexion(s) entre pairs sont pretes\n", net->peer_count);
     fflush(stdout);
     return 0;
 }
@@ -612,7 +612,7 @@ static int poll_line_udp(Net *net, char *buf, size_t cap, int *from_peer,
             }
         }
         if (sender < 0) {
-            /* Ignore datagrams from unknown source addresses. */
+            /* Ignorer les datagrammes provenant d'adresses inconnues. */
             continue;
         }
         if ((size_t)n >= cap) {
@@ -737,7 +737,7 @@ const char *net_peer_label(const Net *net, int peer_id)
     char *buf = buffers[next++ % 4];
 
     if (idx < 0) {
-        snprintf(buf, PEER_HOST_MAX + 24, "P%d(unknown)", peer_id);
+        snprintf(buf, PEER_HOST_MAX + 24, "P%d(inconnu)", peer_id);
     } else {
         snprintf(buf, PEER_HOST_MAX + 24, "P%d(%s:%d)", net->peers[idx].id,
                  net->peers[idx].host, net->peers[idx].port);

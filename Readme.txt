@@ -1,239 +1,254 @@
 TANK DUEL P2P
 =============
 
-Turn-based 2D tank battle for Linux, written in C11, with no central server.
-Each player runs the same program. A peer acts as both server and client: it
-accepts connections or datagrams from some peers, connects or sends to the
-others, keeps its own local game state, broadcasts its action when it is its
-turn, and checks every action received from another peer.
+Jeu de combat de chars au tour par tour pour Linux, ecrit en C11, sans serveur
+central. Chaque joueur execute le meme programme. Un pair joue a la fois le role
+de serveur et de client : il accepte certaines connexions ou datagrammes,
+communique avec les autres pairs, conserve l'etat local de la partie, diffuse
+son action lorsque c'est son tour et verifie chaque action recue.
 
-The program supports TCP and UDP, 2 to 4 players, a color ncurses terminal HUD,
-four map modes, read-only spectators, unit tests, and multi-process integration
-tests.
+Le programme prend en charge TCP et UDP, de 2 a 4 joueurs, une interface
+ncurses en couleurs, quatre modes de carte, des spectateurs en lecture seule,
+des tests unitaires et des tests d'integration multi-processus.
 
-IMPORTANT - BEFORE SUBMITTING
------------------------------
-Two binomes may not choose the same game. Check the shared spreadsheet linked
-in the course brief and confirm that "Tank battle" is reserved for your pair.
+IMPORTANT — AVANT DE RENDRE LE PROJET
+-------------------------------------
+Deux binomes ne peuvent pas choisir le meme jeu. Verifiez le tableur partage
+indique dans l'enonce et confirmez que « Tank battle » est reserve a votre
+binome.
 
-Replace the author placeholders in README.md and docs/RAPPORT.md with your real
-names and student numbers. Add your own screenshots of the game, tests and
-Wireshark captures before submitting the report.
+Remplacez les champs reserves aux auteurs dans README.md et docs/RAPPORT.md par
+vos vrais noms et numeros etudiants. Ajoutez vos propres captures du jeu, des
+tests et de Wireshark avant de rendre le rapport.
 
-1. REQUIREMENTS
----------------
+1. PREREQUIS
+------------
 - Linux/WSL
-- A C11 compiler (gcc or cc), make, and libncurses development headers
-- Python 3 for the integration tests (standard library only)
-- tshark/Wireshark only for the network capture part of the report
+- Un compilateur C11 (gcc ou cc), make et les en-tetes de developpement ncurses
+- Python 3 pour les tests d'integration (bibliotheque standard uniquement)
+- tshark/Wireshark pour la partie capture reseau du rapport
 
-Install the build tools and ncurses on Ubuntu/WSL:
+Installer les outils de compilation et ncurses sous Ubuntu/WSL :
 
     sudo apt update
     sudo apt install -y build-essential libncurses-dev python3
 
-2. BUILD AND TEST
------------------
-Run these commands from the project root:
+2. COMPILATION ET TESTS
+-----------------------
+Executez ces commandes depuis la racine du projet :
 
-    make                 Build ./tank_battle
-    make test            Run the unit tests (rules, maps, hashing, protocol)
-    make integration     Spawn TCP/UDP players and a read-only spectator
-    make check           Run unit tests and integration tests
-    make clean           Remove build outputs
+    make                 Compiler ./tank_battle
+    make test            Lancer les tests unitaires (regles, cartes, hash, protocole)
+    make integration     Lancer des joueurs TCP/UDP et un spectateur en lecture seule
+    make check           Lancer les tests unitaires et d'integration
+    make clean           Supprimer les fichiers de compilation generes
 
-The current unit-test run produced:
+Executez make integration (ou make check) sur votre machine Linux/WSL pour
+verifier les deplacements, drapeaux, transports TCP/UDP, cartes et spectateur
+avant de rediger les resultats.
 
-    make test             All 286 unit checks passed.
-
-Run make integration (or make check) on your WSL/Linux machine to verify the
-current TCP, UDP, multi-map, and spectator paths before reporting results.
-
-If the default test ports are busy, choose another base port:
+Si les ports de test par defaut sont deja utilises, choisissez un autre port de
+base :
 
     TANK_TEST_PORT_BASE=48000 make integration
 
-3. COMMAND LINE
----------------
+3. LIGNE DE COMMANDE
+--------------------
     ./tank_battle --proto tcp|udp --id ID --players N --port PORT \
                   --peer ID=HOST:PORT [--peer ...] \
                   [--game ID] [--map MAP] [--spectator-port PORT]
     ./tank_battle --spectate HOST:PORT
 
-  --proto tcp|udp     Transport protocol (required)
-  --id ID             Local player id, from 0 to N-1 (required)
-  --players N         Number of players, 2 to 4 (default 2)
-  --port PORT         Local listening port, TCP and UDP (required)
-  --peer ID=HOST:PORT Another peer's id, address and listening port.
-                      Repeat once for every other peer.
-  --game ID           Numeric game identifier (default 1)
-  --map MAP           classic, crossroads, fortress, or random (default classic)
-  --spectator-port N  Optional read-only TCP observer feed on this peer
-  --spectate HOST:PORT  Join the read-only spectator view
-  --plain-ui          Use the basic ASCII interface instead of ncurses
+  --proto tcp|udp       Protocole de transport (obligatoire)
+  --id ID               Identifiant du joueur local, de 0 a N-1 (obligatoire)
+  --players N           Nombre de joueurs, de 2 a 4 (defaut : 2)
+  --port PORT           Port local d'ecoute (obligatoire)
+  --peer ID=HOST:PORT   Identifiant, adresse et port d'ecoute d'un autre pair.
+                        A repeter une fois pour chaque autre joueur.
+  --game ID             Identifiant commun de la partie (defaut : 1)
+  --map MAP             classic, crossroads, fortress ou random (defaut : classic)
+  --spectator-port N    Flux d'observation TCP facultatif en lecture seule
+  --spectate HOST:PORT  Observer une partie sans participer aux tours
+  --plain-ui            Utiliser l'interface ASCII simple plutot que ncurses
+  --help                Afficher cette aide
 
-  --help              Show this help
+Chaque pair doit utiliser les memes valeurs --proto, --players, --game et
+--map, ainsi que les memes numeros de port pour les identifiants de pair
+correspondants. Aucun pair n'est le serveur : en TCP, les identifiants les plus
+petits se connectent aux plus grands, qui acceptent la connexion. En UDP,
+chaque pair envoie directement ses datagrammes aux ports des autres pairs.
 
-Every peer must use the same --proto, --players, --game, --map, and the same port
-numbers for the same peer ids. No peer is a server: with TCP, lower player ids
-connect to higher ids and higher ids accept those connections. With UDP, every
-peer sends datagrams directly to the UDP port of each other peer.
+4. CARTES
+---------
+Tous les joueurs doivent choisir la meme carte :
 
-4. MAPS
--------
-All players must choose the same map:
+    --map classic       Labyrinthe d'origine (carte par defaut)
+    --map crossroads    Passage central et quatre voies
+    --map fortress      Flancs ouverts et abris symetriques
+    --map random        Obstacles aleatoires symetriques, graine --game
 
-    --map classic       Original maze (default)
-    --map crossroads    Central choke points with four lanes
-    --map fortress      Open flanks and paired cover
-    --map random        Symmetric random obstacles, seeded by --game
+Pour obtenir une nouvelle arene aleatoire, modifiez la valeur --game sur tous
+les pairs. La graine rend le plateau reproductible et garantit un hash initial
+identique sur chaque machine.
 
-For a new random layout, change the --game number on every peer. The seed makes
-the board reproducible and the initial state hash identical on every machine.
-
-5. PLAY A TWO-PLAYER GAME ON ONE MACHINE
+5. PARTIE A DEUX JOUEURS SUR UNE MACHINE
 ----------------------------------------
-Open two terminals in the project root.
+Ouvrez deux terminaux a la racine du projet.
 
-TCP, game 101:
+TCP, partie 101 :
 
-    Terminal 1 (peer 0):
+    Terminal 1 (pair 0) :
     ./tank_battle --proto tcp --id 0 --players 2 --game 101 --port 5000 \
                   --peer 1=127.0.0.1:5001
 
-    Terminal 2 (peer 1):
+    Terminal 2 (pair 1) :
     ./tank_battle --proto tcp --id 1 --players 2 --game 101 --port 5001 \
                   --peer 0=127.0.0.1:5000
 
-UDP, game 101:
+UDP, partie 101 :
 
-    Terminal 1 (peer 0):
+    Terminal 1 (pair 0) :
     ./tank_battle --proto udp --id 0 --players 2 --game 101 --port 6000 \
                   --peer 1=127.0.0.1:6001
 
-    Terminal 2 (peer 1):
+    Terminal 2 (pair 1) :
     ./tank_battle --proto udp --id 1 --players 2 --game 101 --port 6001 \
                   --peer 0=127.0.0.1:6000
 
-Start both terminals. Each peer displays the same board and state hash. Player
-0 acts first. In ncurses, use W/Up, A/Left, D/Right, Space, or Q; full commands
-can also be typed and submitted with Enter. Use --plain-ui for the text view.
+Lancez les deux terminaux. Chaque pair affiche le meme plateau et le meme hash
+d'etat. Le joueur 0 commence. Dans ncurses, utilisez les fleches ou W/A/S/D
+pour deplacer le char d'une case ; I/J/K/L permettent de tirer vers le
+haut/gauche/bas/droite. Q quitte. Vous pouvez aussi saisir une commande complete
+puis valider avec Entree. Utilisez --plain-ui pour l'affichage texte.
 
-6. CONTROLS AND RULES
----------------------
-In the ncurses interface, press W/Up to move, A/Left or D/Right to rotate,
-Space to fire, and Q to quit. You may also enter a full command and press Enter.
-The --plain-ui mode uses the text commands below.
+6. COMMANDES ET REGLES
+----------------------
+Dans ncurses, les fleches ou W/A/S/D deplacent le char vers le
+haut/gauche/bas/droite. I/J/K/L tirent vers le haut/gauche/bas/droite. Seul le
+joueur dont le tour est indique peut agir. Vous pouvez saisir une commande
+complete puis appuyer sur Entree. Le mode --plain-ui accepte les commandes
+suivantes :
 
-    l / left / a  ROT_L   Rotate 90 degrees counter-clockwise
-    r / right / d ROT_R   Rotate 90 degrees clockwise
-    m / move / w  MOVE    Move one cell forward
-    f / fire      FIRE    Shoot in the current direction
-    s / state             Redraw the board
-    h / help              Show commands
-    q / quit              Send BYE and leave
+    w / haut / move-up           Avancer d'une case vers le haut
+    d / droite / move-right      Avancer d'une case vers la droite
+    s / bas / move-down          Avancer d'une case vers le bas
+    a / gauche / move-left       Avancer d'une case vers la gauche
+    i / tir-haut / fire-up       Tirer vers le haut
+    l / tir-droite / fire-right  Tirer vers la droite
+    k / tir-bas / fire-down      Tirer vers le bas
+    j / tir-gauche / fire-left   Tirer vers la gauche
+    etat / state / redessiner    Redessiner le plateau
+    h / aide / help              Afficher les commandes
+    q / quitter / quit           Envoyer BYE et quitter
 
-- Board: 11 x 11 coordinate-labelled cells with a solid border and map-specific
-  cover.
-- A tank has 2 HP. Each player starts in a corner:
-    P0 at (1,1) facing east,  P1 at (9,9) facing west,
-    P2 at (9,1) facing south, P3 at (1,9) facing north.
-- ROT_L and ROT_R always change direction in place.
-- MOVE is refused if the next cell is a wall or another living tank.
-- FIRE travels in a straight line until it reaches a wall/border or the first
-  living tank. That tank loses 1 HP and the shot stops. No friendly fire rule
-  is needed because there are no teams.
-- A tank at 0 HP is eliminated and skipped in the turn order.
-- The last living tank wins. If no tank is alive, the game is a draw.
+- Plateau : 11 × 11 cases avec coordonnees, bordure solide et obstacles propres
+  a chaque carte.
+- Chaque char a 2 PV. Les joueurs commencent dans un coin, avec leur drapeau
+  sur leur case de base : P0 en (1,1), P1 en (9,9), P2 en (9,1), P3 en (1,9).
+- Un deplacement avance d'une case dans la direction choisie. Les murs bloquent
+  le deplacement. Toucher un autre char signale une collision : le char reste
+  en place et son tour est consomme.
+- Se deplacer sur le drapeau adverse signale le contact mais ne capture pas le
+  drapeau. Un tir suit sa direction et s'arrete au premier drapeau, char vivant
+  ou mur. Un char touche perd 1 PV ; toucher un drapeau adverse le detruit et
+  elimine son proprietaire.
+- Un char a 0 PV est elimine et ignore dans l'ordre des tours.
+- Le dernier joueur vivant gagne. Si aucun joueur ne survit, la partie est
+  nulle. En ncurses, le resultat final reste affiche jusqu'a Entree ou Q.
 
-7. PLAY WITH THREE OR FOUR PLAYERS
+7. PARTIE A TROIS OU QUATRE JOUEURS
 ----------------------------------
-Use --players 3 or --players 4 and give every other peer with --peer.
-Example for four players on one machine over TCP:
+Utilisez --players 3 ou --players 4 et ajoutez un --peer pour chaque autre
+joueur. Exemple a quatre joueurs sur la meme machine, en TCP :
 
-    # Peer 0
+    # Pair 0
     ./tank_battle --proto tcp --id 0 --players 4 --game 202 --port 7000 \
       --peer 1=127.0.0.1:7001 --peer 2=127.0.0.1:7002 \
       --peer 3=127.0.0.1:7003
 
-    # Peer 1
+    # Pair 1
     ./tank_battle --proto tcp --id 1 --players 4 --game 202 --port 7001 \
       --peer 0=127.0.0.1:7000 --peer 2=127.0.0.1:7002 \
       --peer 3=127.0.0.1:7003
 
-    # Peer 2
+    # Pair 2
     ./tank_battle --proto tcp --id 2 --players 4 --game 202 --port 7002 \
       --peer 0=127.0.0.1:7000 --peer 1=127.0.0.1:7001 \
       --peer 3=127.0.0.1:7003
 
-    # Peer 3
+    # Pair 3
     ./tank_battle --proto tcp --id 3 --players 4 --game 202 --port 7003 \
       --peer 0=127.0.0.1:7000 --peer 1=127.0.0.1:7001 \
       --peer 2=127.0.0.1:7002
 
-For UDP, replace --proto tcp by --proto udp and keep the same peer/port rules.
-For several machines, replace 127.0.0.1 by each machine's LAN IP address, keep
-the same ports, and allow those ports through the firewall. Multi-player
-support satisfies the multi-player extension. Spectators can watch separately
-without taking a player slot:
+Pour UDP, remplacez --proto tcp par --proto udp et gardez les memes regles de
+pair et de port. Pour jouer sur plusieurs machines, remplacez 127.0.0.1 par
+l'adresse IP LAN de chaque machine, conservez les ports et autorisez-les dans
+le pare-feu. Les spectateurs observent separement sans occuper de place :
 
-    # Start this in a third terminal (before the game starts)
+    # A lancer dans un troisieme terminal (avant le debut de la partie)
     ./tank_battle --spectate 127.0.0.1:5102
 
-Add --spectator-port 5102 to peer 0's game command. The spectator feed is
-read-only TCP, even for a UDP match; spectators do not send actions or ACKs.
+Ajoutez --spectator-port 5102 a la commande du pair 0. Le flux spectateur est
+en TCP, meme pour une partie UDP ; les observateurs n'envoient ni actions ni ACK.
 
-8. WHAT THE PROGRAM PRINTS
---------------------------
-Before each peer plays, all peers print the same lines, for example:
+8. MESSAGES AFFICHES PAR LE PROGRAMME
+-------------------------------------
+Avant le debut de la partie, tous les pairs affichent les memes informations,
+par exemple :
 
-    Initial state hash: 870b3166982dc989
-    [action] P0 turn 0 MOVE -> 127.0.0.1:5001 | state hash 755b12b3728bd870
-    [state] P1 turn 0 hash 755b12b3728bd870
+    Hash initial de l'etat : 0fffc5be1f70628f
+    [action] P0, tour 0, MOVE_RIGHT -> 127.0.0.1:5001 | hash d'etat 03dfcd0472bf6c0e
+    [state] P1, tour 0, hash 03dfcd0472bf6c0e
 
-When a peer sends its own action it prints the previous and new hash:
+Quand un pair envoie sa propre action, il affiche les hash precedent et
+resultant :
 
-    [send] P0 turn 0 MOVE | prev 870b3166982dc989 -> post 755b12b3728bd870
-    [ack] P1 confirmed turn 0
-    [state] P0 turn 0 hash 755b12b3728bd870
+    [send] P0, tour 0, MOVE_RIGHT | avant 0fffc5be1f70628f -> apres 03dfcd0472bf6c0e
+    [ack] P1 a confirme le tour 0
+    [state] P0, tour 0, hash 03dfcd0472bf6c0e
 
-If the hashes disagree, the program reports [DIVERGENCE] or [reject] and stops
-the game instead of silently continuing with different boards.
+Si les hash different, le programme signale [DIVERGENCE] ou [reject] et arrete
+la partie plutot que de continuer silencieusement avec des plateaux differents.
 
-9. PROTOCOL SUMMARY
--------------------
-Messages are single ASCII lines ending in '\n', at most 512 bytes:
+9. RESUME DU PROTOCOLE
+----------------------
+Les messages sont des lignes ASCII terminees par '\n' et limitees a 512 octets :
 
-    HELLO TANKDUEL/2 <id> <nplayers> <game_id> <map_id>
-    ACTION <game_id> <turn> <player> <ROT_L|ROT_R|MOVE|FIRE> <prev_hash>
+    HELLO TANKDUEL/4 <id> <nplayers> <game_id> <map_id>
+    ACTION <game_id> <turn> <player> <MOVE_UP|MOVE_RIGHT|MOVE_DOWN|MOVE_LEFT|FIRE_UP|FIRE_RIGHT|FIRE_DOWN|FIRE_LEFT> <prev_hash>
     ACK <game_id> <turn> <post_hash>
     REJECT <game_id> <turn> <player> <reason>
     BYE <game_id>
-    STATE <game_id> <map_id> <nplayers> <turn> <current> <finished> <winner> <hash> <tank snapshots...>
+    STATE <game_id> <map_id> <nplayers> <turn> <current> <finished> <winner> <hash> <snapshots des chars et drapeaux...>
 
-Hashes are 16 lowercase hexadecimal digits (64-bit FNV-1a-style hash of the
-whole game state). "turn" is the 0-based count of actions already applied.
+Les hash sont des valeurs hexadecimales minuscules sur 16 caracteres (hash de
+64 bits de style FNV-1a de l'etat complet). « turn » est le nombre d'actions
+deja appliquees, en commencant a 0.
 
-- TCP: lower ids connect to higher ids; each connection starts with HELLO.
-- UDP: no connection. The sender repeats ACTION every 300 ms until every peer
-  acknowledges it (30 s timeout). A receiver remembers the last applied action
-  and sends its ACK again if a duplicate arrives because an ACK was lost.
-- The active peer applies its action locally, broadcasts ACTION, and waits for
-  an ACK from every peer carrying the same new hash.
-- A receiver checks: game id, sender/player match, duplicate cache, game over,
-  sequence number, previous hash, then the game rules. It applies the action
-  only if all checks pass, then returns its new state hash in ACK.
-- REJECT, a hash mismatch, a disconnect, or an ACK timeout stops the game so a
-  divergence is visible rather than hidden.
+- TCP : les identifiants les plus petits se connectent aux plus grands ; chaque
+  connexion commence par HELLO.
+- UDP : pas de connexion. L'emetteur repete ACTION toutes les 300 ms jusqu'a
+  reception de tous les ACK (delai maximal de 30 s). Un recepteur memorise la
+  derniere action appliquee et renvoie son ACK si un doublon arrive apres la
+  perte de l'accuse initial.
+- Le pair actif applique son action localement, diffuse ACTION et attend un
+  ACK de chaque pair avec le meme hash resultant.
+- Le recepteur verifie l'identifiant de partie, la correspondance entre
+  emetteur et joueur, le cache des doublons, la fin de partie, la sequence, le
+  hash precedent et enfin les regles. Il n'applique l'action que si toutes les
+  verifications reussissent, puis renvoie son hash dans ACK.
+- Un REJECT, une difference de hash, une deconnexion ou l'expiration du delai
+  interrompt la partie afin que la divergence soit visible.
 
-The `STATE` snapshot is used only by read-only spectators. Full details are in
-docs/PROTOCOL.md.
+Les snapshots STATE sont reserves aux spectateurs en lecture seule. La
+specification complete se trouve dans docs/PROTOCOL.md.
 
-10. WIRESHARK CAPTURES
----------------------
-The protocol is deliberately plain ASCII, with no encryption, so Wireshark can
-show the entire exchange in the packet bytes pane. Capture on loopback while
-playing the two-player TCP or UDP commands above:
+10. CAPTURES WIRESHARK
+----------------------
+Le protocole est volontairement en ASCII lisible et non chiffre ; Wireshark
+peut donc afficher l'echange complet dans les octets du paquet. Capturez le
+trafic de boucle locale pendant une partie a deux joueurs :
 
     mkdir -p captures
     sudo tshark -i lo -f "tcp port 5000 or tcp port 5001" \
@@ -242,7 +257,7 @@ playing the two-player TCP or UDP commands above:
     sudo tshark -i lo -f "udp port 6000 or udp port 6001" \
          -w captures/udp-demo.pcapng
 
-Useful Wireshark display filters:
+Filtres d'affichage Wireshark utiles :
 
     tcp.port == 5000 || tcp.port == 5001
     udp.port == 6000 || udp.port == 6001
@@ -251,37 +266,40 @@ Useful Wireshark display filters:
     frame contains "ACK"
     frame contains "STATE"
 
-For TCP, use Analyze > Follow > TCP Stream to read HELLO, ACTION and ACK in
-order. For UDP, every datagram is one message; select a packet and read the
-"Data" field in the packet bytes pane. Wireshark does not know this custom
-protocol, so it will show the payload as TCP/UDP data, not as named fields.
+En TCP, utilisez Analyze > Follow > TCP Stream pour lire HELLO, ACTION et ACK
+dans l'ordre. En UDP, chaque datagramme est un message ; selectionnez un paquet
+et consultez le champ « Data ». Wireshark ne reconnait pas ce protocole
+personnalise : le contenu apparait comme donnees TCP/UDP, pas comme des champs
+nommes.
 
-The report (docs/RAPPORT.md) lists what to capture and which fields to describe.
-No .pcapng file is stored in this repository; capture your own trace as part of
-the submission.
+Le rapport (docs/RAPPORT.md) indique les elements a capturer et a analyser.
+Aucun fichier .pcapng n'est fourni dans ce depot : produisez vos propres
+captures pour le rendu.
 
-11. SECURITY SCOPE
-------------------
-This is a course project about peer-to-peer consistency, not a secure game.
-The protocol has no authentication, encryption, or message authentication code.
-It is therefore suitable for studying real attacks in an isolated lab:
+11. PERIMETRE DE SECURITE
+-------------------------
+Ce projet porte sur la coherence pair a pair, pas sur la securite d'un jeu.
+Le protocole ne fournit ni authentification, ni chiffrement, ni code
+d'authentification de message. Il permet donc d'etudier des attaques reelles
+dans un laboratoire isole :
 
-- passive sniffing reveals all actions and allows the board to be rebuilt;
-- UDP source addresses can be spoofed, allowing forged ACTION messages;
-- a man-in-the-middle can alter messages or inject TCP resets.
+- l'ecoute passive revele les actions et permet de reconstruire le plateau ;
+- les adresses source UDP peuvent etre usurpees ;
+- un attaquant situe sur le chemin peut modifier ou injecter des messages TCP,
+  ou reinitialiser des connexions.
 
-Do not run this program on an untrusted network. Detailed attack scenarios and
-possible mitigations (HMAC, signatures, TLS/DTLS, nonces) are described in
-docs/RAPPORT.md.
+N'executez pas ce programme sur un reseau non fiable. Des scenarios detailles
+et des mitigations possibles (HMAC, signatures, TLS/DTLS, nonces) sont decrits
+dans docs/RAPPORT.md.
 
-12. DELIVERABLES
-----------------
-    src/*.c, src/*.h       C11 source code
-    Makefile               build and test automation
-    Readme.txt             this file
-    README.md              project overview for GitHub
-    docs/PROTOCOL.md       protocol and consistency specification
-    docs/RAPPORT.md        French report (to complete with names/screenshots)
-    tests/test_game.c      C unit tests
-    tests/integration.py   multi-process TCP/UDP integration tests
-    captures/*.pcapng      to be produced by you with Wireshark/tshark
+12. LIVRABLES
+-------------
+    src/*.c, src/*.h       Code source C11
+    Makefile               Compilation et automatisation des tests
+    Readme.txt             Ce fichier
+    README.md              Presentation du projet
+    docs/PROTOCOL.md       Specification du protocole et de la coherence
+    docs/RAPPORT.md        Rapport en francais (noms et captures a completer)
+    tests/test_game.c      Tests unitaires C
+    tests/integration.py   Tests d'integration multi-processus TCP/UDP
+    captures/*.pcapng      A produire avec Wireshark/tshark

@@ -1,4 +1,4 @@
-# Tank Duel P2P - Linux C11 build
+# Tank Duel P2P - compilation Linux en C11
 CC ?= gcc
 CPPFLAGS ?= -Isrc
 CFLAGS ?= -std=c11 -Wall -Wextra -Wpedantic -Wshadow -O2

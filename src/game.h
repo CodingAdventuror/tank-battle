@@ -16,55 +16,56 @@
 #define MAP_RANDOM 4
 
 typedef enum {
-    DIR_N = 0,
-    DIR_E = 1,
-    DIR_S = 2,
-    DIR_W = 3
-} Direction;
-
-typedef enum {
-    ACT_ROT_L = 0,
-    ACT_ROT_R = 1,
-    ACT_MOVE = 2,
-    ACT_FIRE = 3
+    ACT_MOVE_N = 0,
+    ACT_MOVE_E = 1,
+    ACT_MOVE_S = 2,
+    ACT_MOVE_W = 3,
+    ACT_FIRE_N = 4,
+    ACT_FIRE_E = 5,
+    ACT_FIRE_S = 6,
+    ACT_FIRE_W = 7
 } Action;
 
 typedef struct {
     int x;
     int y;
-    Direction dir;
     int hp;
     int alive;
 } Tank;
 
 typedef struct {
+    int x;
+    int y;
+    int alive;
+} Flag;
+
+typedef struct {
     int nplayers;
     uint32_t game_id;
     int map_id;
-    uint32_t turn;      /* sequence number of the next action */
-    int current;        /* player whose turn it is */
+    uint32_t turn;      /* numero de sequence de la prochaine action */
+    int current;        /* joueur dont c'est le tour */
     int finished;
-    int winner;         /* -1 when there is no winner / game is running */
+    int winner;         /* -1 si la partie est en cours ou sans vainqueur */
     Tank tanks[MAX_PLAYERS];
+    Flag flags[MAX_PLAYERS];
     char board[BOARD_H][BOARD_W + 1];
 } GameState;
 
 const char *game_action_name(Action action);
 int game_action_from_name(const char *name, Action *out);
-const char *game_dir_name(Direction dir);
-
 void game_init(GameState *game, int nplayers, uint32_t game_id);
 int game_init_map(GameState *game, int nplayers, uint32_t game_id, int map_id);
 const char *game_map_name(int map_id);
 
 /*
- * Returns NULL when the action is legal for this state, otherwise a short
- * machine-readable reason such as "not_your_turn" or "blocked".
+ * Renvoie NULL si l'action est legale dans cet etat, sinon une raison courte
+ * lisible par la machine, par exemple "not_your_turn" ou "blocked".
  */
 const char *game_validate(const GameState *game, uint32_t turn, int player,
                           Action action);
 
-/* Validates and applies an action. Returns 0 on success, -1 when illegal. */
+/* Verifie et applique une action. Renvoie 0 si elle reussit, -1 sinon. */
 int game_apply(GameState *game, int player, Action action);
 
 uint64_t game_hash(const GameState *game);

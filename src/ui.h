@@ -14,6 +14,7 @@ void ui_render_game(const GameState *game, int local_id, const char *transport);
 int ui_prompt(int player_id, char *input, size_t cap,
               UiIdleCallback idle_callback, void *idle_context);
 int ui_poll_quit(void);
+void ui_wait_for_exit(void);
 void ui_shutdown(void);
 
 #endif

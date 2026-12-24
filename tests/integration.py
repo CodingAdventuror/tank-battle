@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Local integration tests for Tank Duel P2P.
+"""Tests d'integration locaux pour Tank Duel P2P.
 
-Spawns real peers on loopback and drives them through stdin, checking that every
-peer reports the same state hash after each turn. No third-party packages.
+Lance de vrais pairs sur la boucle locale et les pilote via stdin ; verifie que
+tous annoncent le meme hash d'etat apres chaque tour. Aucun paquet tiers requis.
 """
 
 import os
@@ -67,8 +67,8 @@ class Peer:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise TimeoutError(
-                    f"{self.label}: timed out waiting for {pattern!r}\n"
-                    f"--- tail ---\n{self.log[-2500:]}"
+                    f"{self.label} : delai depasse en attendant {pattern!r}\n"
+                    f"--- fin du journal ---\n{self.log[-2500:]}"
                 )
             self._read_once(min(0.2, remaining))
             if self.proc.poll() is not None:
@@ -84,15 +84,15 @@ class Peer:
                     self.buf = self.buf[index:]
                     return pattern
                 raise AssertionError(
-                    f"{self.label}: process exited ({self.proc.returncode}) "
-                    f"while waiting for {pattern!r}\n--- tail ---\n{self.log[-2500:]}"
+                    f"{self.label} : le processus s'est termine ({self.proc.returncode}) "
+                    f"en attendant {pattern!r}\n--- fin du journal ---\n{self.log[-2500:]}"
                 )
 
     def wait_prompt(self, player_id, timeout=25.0):
         return self.wait_for(f"P{player_id}> ", timeout=timeout)
 
     def wait_state(self, player_id, turn, timeout=25.0):
-        pattern = rf"\[state\] P{player_id} turn {turn} hash ([0-9a-f]{{16}})"
+        pattern = rf"\[state\] P{player_id}, tour {turn}, hash ([0-9a-f]{{16}})"
         return self.wait_for(pattern, timeout=timeout, regex=True)
 
     def send(self, command):
@@ -105,7 +105,8 @@ class Peer:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise TimeoutError(
-                    f"{self.label}: did not exit\n--- tail ---\n{self.log[-2500:]}"
+                    f"{self.label} : le processus ne s'est pas termine\n"
+                    f"--- fin du journal ---\n{self.log[-2500:]}"
                 )
             self._read_once(min(0.2, remaining))
         while self._read_once(0):
@@ -151,17 +152,21 @@ def start_group(proto, nplayers, base_port, game_id, map_name="classic"):
 
     initial = []
     for peer_id, peer in enumerate(peers):
-        initial.append(peer.wait_for(r"Initial state hash: ([0-9a-f]{16})", regex=True))
+        initial.append(peer.wait_for(r"Hash initial de l'etat : ([0-9a-f]{16})",
+                                     regex=True))
     if len(set(initial)) != 1:
-        raise AssertionError(f"{proto}: initial hashes differ: {initial}")
-    print(f"  initial state hash (all peers): {initial[0]}")
+        raise AssertionError(f"{proto} : les hash initiaux different : {initial}")
+    print(f"  hash initial (tous les pairs) : {initial[0]}")
     return peers
 
 
 def run_full_two_player(proto, base_port, game_id):
-    print(f"[TEST] {proto.upper()} 2-player full game")
+    print(f"[TEST] Partie complete a 2 joueurs ({proto.upper()})")
     peers = start_group(proto, 2, base_port, game_id)
-    commands = ["m", "m", "m", "m", "m", "m", "r", "m", "m", "m", "f", "l", "f"]
+    commands = [
+        "droite", "gauche", "right", "left", "right", "left",
+        "down", "left", "down", "left", "tir-bas", "up", "fire-down",
+    ]
     hashes = {}
     try:
         for turn, command in enumerate(commands):
@@ -173,27 +178,29 @@ def run_full_two_player(proto, base_port, game_id):
             ]
             if len(set(hashes[turn])) != 1:
                 raise AssertionError(
-                    f"hash divergence on turn {turn}: {hashes[turn]}"
+                    f"divergence de hash au tour {turn} : {hashes[turn]}"
                 )
-            print(f"  turn {turn:2d}: P{current} {command.upper():5s} -> {hashes[turn][0]}")
+            print(f"  tour {turn:2d} : P{current} {command.upper():5s} "
+                  f"-> {hashes[turn][0]}")
 
         final_hashes = []
         for peer_id, peer in enumerate(peers):
             rc = peer.wait_exit()
             if rc != 0:
-                raise AssertionError(f"{peer.label}: exit code {rc}\n{peer.log[-2500:]}")
-            match = re.search(r"Final state hash: ([0-9a-f]{16})", peer.log)
+                raise AssertionError(f"{peer.label} : code de sortie {rc}\n{peer.log[-2500:]}")
+            match = re.search(r"Hash final de l'etat : ([0-9a-f]{16})", peer.log)
             if match is None:
-                raise AssertionError(f"{peer.label}: no final hash in output")
+                raise AssertionError(f"{peer.label} : hash final absent de la sortie")
             final_hashes.append(match.group(1))
-            if f"Winner: P0" not in peer.log:
-                raise AssertionError(f"{peer.label}: P0 should be the winner")
+            if "Vainqueur : P0" not in peer.log:
+                raise AssertionError(f"{peer.label} : P0 devrait gagner")
 
         if len(set(final_hashes)) != 1:
-            raise AssertionError(f"final hashes differ: {final_hashes}")
+            raise AssertionError(f"les hash finaux different : {final_hashes}")
         if final_hashes[0] != hashes[len(commands) - 1][0]:
-            raise AssertionError("final hash does not match the turn-by-turn hash")
-        print(f"  PASS: all peers exited 0; winner P0; final hash {final_hashes[0]}")
+            raise AssertionError("le hash final ne correspond pas au hash du dernier tour")
+        print(f"  REUSSI : tous les pairs se sont termines correctement ; "
+              f"vainqueur P0 ; hash final {final_hashes[0]}")
         return final_hashes[0]
     finally:
         for peer in peers:
@@ -201,16 +208,16 @@ def run_full_two_player(proto, base_port, game_id):
 
 
 def run_partial(proto, nplayers, base_port, game_id, turns, map_name):
-    print(f"[TEST] {proto.upper()} {nplayers}-player convergence "
-          f"({turns} turns, map {map_name})")
+    print(f"[TEST] Convergence a {nplayers} joueurs ({proto.upper()}, "
+          f"{turns} tours, carte {map_name})")
     peers = start_group(proto, nplayers, base_port, game_id, map_name)
     try:
         last_hashes = None
+        commands = ["droite", "gauche", "gauche", "droite"]
         for turn in range(turns):
             current = turn % nplayers
-            # Rotating in place is always legal and cannot eliminate a peer,
-            # so the turn order remains P0, P1, ... for the whole check.
-            command = "r"
+            # Les rangees exterieures sont libres sur toutes les cartes.
+            command = commands[current]
             peers[current].wait_prompt(current)
             peers[current].send(command)
             last_hashes = [
@@ -218,16 +225,17 @@ def run_partial(proto, nplayers, base_port, game_id, turns, map_name):
             ]
             if len(set(last_hashes)) != 1:
                 raise AssertionError(
-                    f"hash divergence on turn {turn}: {last_hashes}"
+                    f"divergence de hash au tour {turn} : {last_hashes}"
                 )
-        print(f"  PASS: {nplayers} peers agreed on turn {turns - 1}; hash {last_hashes[0]}")
+        print(f"  REUSSI : les {nplayers} pairs sont d'accord au tour "
+              f"{turns - 1} ; hash {last_hashes[0]}")
         return last_hashes[0]
     finally:
         for peer in peers:
             peer.stop()
 
 def run_spectator_check(base_port):
-    print("[TEST] TCP read-only spectator snapshot")
+    print("[TEST] Snapshot du spectateur TCP en lecture seule")
     game_id = 404
     spectator_port = base_port + 2
     peers = []
@@ -243,30 +251,30 @@ def run_spectator_check(base_port):
             )
             peers.append(peer)
         hashes = [
-            peer.wait_for(r"Initial state hash: ([0-9a-f]{16})", regex=True)
+            peer.wait_for(r"Hash initial de l'etat : ([0-9a-f]{16})", regex=True)
             for peer in peers
         ]
         if len(set(hashes)) != 1:
-            raise AssertionError(f"spectator test peers started apart: {hashes}")
+            raise AssertionError(f"les pairs du test spectateur ont diverge au depart : {hashes}")
 
         observer = socket.create_connection((HOST, spectator_port), timeout=5)
         observer.settimeout(5)
         peers[0].wait_prompt(0)
-        peers[0].send("r")
+        peers[0].send("droite")
         turn_hashes = [
             peer.wait_state(peer_id, 0) for peer_id, peer in enumerate(peers)
         ]
         if len(set(turn_hashes)) != 1:
-            raise AssertionError(f"players diverged during spectator test: {turn_hashes}")
+            raise AssertionError(f"les joueurs ont diverge pendant le test spectateur : {turn_hashes}")
 
         state_line = observer.makefile("r", encoding="ascii").readline()
         fields = state_line.split()
-        if len(fields) != 29 or fields[0] != "STATE":
-            raise AssertionError(f"invalid spectator state line: {state_line!r}")
+        if len(fields) != 37 or fields[0] != "STATE":
+            raise AssertionError(f"ligne d'etat du spectateur invalide : {state_line!r}")
         if (fields[2] != "3" or fields[3] != "2" or fields[4] != "1" or
                 fields[8] != turn_hashes[0]):
-            raise AssertionError(f"spectator snapshot disagrees: {state_line!r}")
-        print(f"  PASS: observer received turn 0, hash {fields[8]}")
+            raise AssertionError(f"le snapshot du spectateur est incoherent : {state_line!r}")
+        print(f"  REUSSI : snapshot du tour 0 recu ; hash {fields[8]}")
     finally:
         if observer is not None:
             observer.close()
@@ -276,7 +284,8 @@ def run_spectator_check(base_port):
 
 def main():
     if not os.path.isfile(BIN):
-        print(f"Binary not found: {BIN}. Run 'make' first.", file=sys.stderr)
+        print(f"Binaire introuvable : {BIN}. Lancez d'abord « make ».",
+              file=sys.stderr)
         return 2
 
     base = int(os.environ.get("TANK_TEST_PORT_BASE", "47100"))
@@ -293,12 +302,12 @@ def main():
 
     if tcp_final != udp_final:
         print(
-            f"ERROR: TCP final hash {tcp_final} != UDP final hash {udp_final}",
+            f"ERREUR : hash final TCP {tcp_final} different du hash UDP {udp_final}",
             file=sys.stderr,
         )
         return 1
-    print(f"TCP and UDP produced the same final hash for the same game: {tcp_final}")
-    print("All integration tests passed.")
+    print(f"TCP et UDP ont produit le meme hash final pour cette partie : {tcp_final}")
+    print("Tous les tests d'integration ont reussi.")
     return 0
 
 

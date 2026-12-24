@@ -6,7 +6,7 @@
 
 #include "game.h"
 
-#define PROTO_MAGIC "TANKDUEL/2"
+#define PROTO_MAGIC "TANKDUEL/4"
 #define PROTO_LINE_MAX 512
 
 typedef enum {
@@ -21,19 +21,20 @@ typedef enum {
 
 typedef struct {
     MessageType type;
-    int peer_id;          /* HELLO: sender id */
-    int player;           /* ACTION / REJECT: player id */
-    int nplayers;         /* HELLO: total number of players */
-    int map_id;           /* HELLO / STATE: shared map selection */
-    int current;          /* STATE: next player */
-    int finished;         /* STATE: game-over flag */
-    int winner;           /* STATE: -1 while the game is active */
+    int peer_id;          /* HELLO : identifiant de l'emetteur */
+    int player;           /* ACTION / REJECT : identifiant du joueur */
+    int nplayers;         /* HELLO : nombre total de joueurs */
+    int map_id;           /* HELLO / STATE : carte selectionnee */
+    int current;          /* STATE : prochain joueur */
+    int finished;         /* STATE : indicateur de fin de partie */
+    int winner;           /* STATE : -1 tant que la partie est en cours */
     uint32_t game_id;
     uint32_t turn;
-    int action;           /* ACTION: Action enum value */
-    uint64_t hash;        /* ACTION: previous state hash; ACK: new state hash */
-    char reason[64];      /* REJECT: machine-readable reason */
-    Tank tanks[MAX_PLAYERS]; /* STATE: complete player snapshot */
+    int action;           /* ACTION : valeur de l'enumeration Action */
+    uint64_t hash;        /* ACTION : hash precedent ; ACK : nouveau hash */
+    char reason[64];      /* REJECT : raison lisible par la machine */
+    Tank tanks[MAX_PLAYERS]; /* STATE : etat complet des joueurs */
+    Flag flags[MAX_PLAYERS]; /* STATE : etat des drapeaux de base */
 } Message;
 
 int proto_format_hello(char *buf, size_t cap, int peer_id, int nplayers,
@@ -47,7 +48,7 @@ int proto_format_reject(char *buf, size_t cap, uint32_t game_id, uint32_t turn,
 int proto_format_bye(char *buf, size_t cap, uint32_t game_id);
 int proto_format_state(char *buf, size_t cap, const GameState *game);
 
-/* Returns 0 when the line is a valid protocol message, -1 otherwise. */
+/* Renvoie 0 si la ligne est un message valide du protocole, -1 sinon. */
 int proto_parse(const char *line, Message *out);
 
 #endif

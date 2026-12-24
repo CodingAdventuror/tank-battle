@@ -62,12 +62,12 @@ static int accept_pending(SpectatorServer *server)
             return -1;
         }
         if (server->client_count == SPECTATOR_MAX_CLIENTS) {
-            ui_log("[spectator] connection limit reached");
+            ui_log("[spectator] nombre maximal de connexions atteint");
             close(fd);
             continue;
         }
         server->clients[server->client_count++] = fd;
-        ui_log("[spectator] observer connected");
+        ui_log("[spectator] observateur connecte");
     }
     return first_new;
 }
@@ -85,7 +85,7 @@ static void send_snapshot(SpectatorServer *server, int index,
                           const char *line, size_t line_len)
 {
     if (send_all(server->clients[index], line, line_len) != 0) {
-        ui_log("[spectator] observer disconnected");
+        ui_log("[spectator] observateur deconnecte");
         remove_client(server, index);
     }
 }
@@ -108,12 +108,12 @@ int spectator_server_init(SpectatorServer *server, int port,
     }
     server->listen_fd = socket(AF_INET, SOCK_STREAM, 0);
     if (server->listen_fd < 0) {
-        snprintf(err, err_cap, "spectator socket: %s", strerror(errno));
+        snprintf(err, err_cap, "socket du spectateur : %s", strerror(errno));
         return -1;
     }
     if (setsockopt(server->listen_fd, SOL_SOCKET, SO_REUSEADDR,
                    &yes, sizeof(yes)) != 0) {
-        snprintf(err, err_cap, "spectator SO_REUSEADDR: %s", strerror(errno));
+        snprintf(err, err_cap, "option SO_REUSEADDR du spectateur : %s", strerror(errno));
         spectator_server_close(server);
         return -1;
     }
@@ -123,18 +123,18 @@ int spectator_server_init(SpectatorServer *server, int port,
     addr.sin_port = htons((uint16_t)port);
     if (bind(server->listen_fd, (struct sockaddr *)&addr, sizeof(addr)) != 0 ||
         listen(server->listen_fd, SPECTATOR_MAX_CLIENTS) != 0) {
-        snprintf(err, err_cap, "spectator port %d: %s", port, strerror(errno));
+        snprintf(err, err_cap, "port du spectateur %d : %s", port, strerror(errno));
         spectator_server_close(server);
         return -1;
     }
     flags = fcntl(server->listen_fd, F_GETFL, 0);
     if (flags < 0 ||
         fcntl(server->listen_fd, F_SETFL, flags | O_NONBLOCK) < 0) {
-        snprintf(err, err_cap, "spectator listener flags: %s", strerror(errno));
+        snprintf(err, err_cap, "options d'ecoute du spectateur : %s", strerror(errno));
         spectator_server_close(server);
         return -1;
     }
-    ui_log("[spectator] read-only feed listening on TCP port %d", port);
+    ui_log("[spectator] flux TCP en lecture seule a l'ecoute sur le port %d", port);
     return 0;
 }
 
@@ -154,12 +154,12 @@ void spectator_server_publish(SpectatorServer *server, const GameState *game)
         return;
     }
     if (accept_pending(server) < 0) {
-        ui_log("[spectator] accept failed: %s", strerror(errno));
+        ui_log("[spectator] echec de l'acceptation : %s", strerror(errno));
         return;
     }
     line_len = format_snapshot(game, line, sizeof(line));
     if (line_len < 0) {
-        ui_log("[spectator] could not format a state snapshot");
+        ui_log("[spectator] impossible de formater un snapshot d'etat");
         return;
     }
     for (i = 0; i < server->client_count;) {
@@ -183,7 +183,7 @@ void spectator_server_pump(SpectatorServer *server, const GameState *game)
     }
     first_new = accept_pending(server);
     if (first_new < 0) {
-        ui_log("[spectator] accept failed: %s", strerror(errno));
+        ui_log("[spectator] echec de l'acceptation : %s", strerror(errno));
         return;
     }
     if (first_new == server->client_count) {
@@ -191,7 +191,7 @@ void spectator_server_pump(SpectatorServer *server, const GameState *game)
     }
     line_len = format_snapshot(game, line, sizeof(line));
     if (line_len < 0) {
-        ui_log("[spectator] could not format a state snapshot");
+        ui_log("[spectator] impossible de formater un snapshot d'etat");
         return;
     }
     for (i = first_new; i < server->client_count;) {
@@ -232,7 +232,7 @@ int spectator_client_connect(SpectatorClient *client, const char *host,
     int rc;
 
     if (client == NULL || host == NULL || port < 1 || port > 65535) {
-        snprintf(err, err_cap, "invalid spectator address");
+        snprintf(err, err_cap, "adresse du spectateur invalide");
         return -1;
     }
     memset(client, 0, sizeof(*client));
@@ -243,7 +243,7 @@ int spectator_client_connect(SpectatorClient *client, const char *host,
     snprintf(port_text, sizeof(port_text), "%d", port);
     rc = getaddrinfo(host, port_text, &hints, &addresses);
     if (rc != 0 || addresses == NULL) {
-        snprintf(err, err_cap, "cannot resolve spectator host '%s': %s",
+        snprintf(err, err_cap, "impossible de resoudre l'hote du spectateur '%s' : %s",
                  host, gai_strerror(rc));
         return -1;
     }
@@ -269,7 +269,7 @@ int spectator_client_connect(SpectatorClient *client, const char *host,
         }
     }
     freeaddrinfo(addresses);
-    snprintf(err, err_cap, "timed out connecting to spectator feed %s:%d",
+    snprintf(err, err_cap, "delai depasse lors de la connexion au flux du spectateur %s:%d",
              host, port);
     return -1;
 }

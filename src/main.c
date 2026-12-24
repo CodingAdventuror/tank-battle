@@ -40,29 +40,29 @@ static long long now_ms(void)
 static void usage(FILE *out, const char *prog)
 {
     fprintf(out,
-            "Tank Duel P2P - turn-based tank battle over TCP or UDP\n"
+            "Tank Duel P2P - combat de chars au tour par tour sur TCP ou UDP\n"
             "\n"
-            "Usage:\n"
+            "Utilisation :\n"
             "  %s --proto tcp|udp --id ID --players N --port PORT \\\n"
             "     --peer ID=HOST:PORT [--peer ...] [--game ID] [--map MAP] \\\n"
             "     [--spectator-port PORT] [--plain-ui]\n"
             "  %s --spectate HOST:PORT [--plain-ui]\n"
             "\n"
-            "Options:\n"
-            "  --proto tcp|udp     Transport protocol (required)\n"
-            "  --id ID             This peer's player id: 0..N-1 (required)\n"
-            "  --players N         Number of players: 2..4 (default: 2)\n"
-            "  --port PORT         Local port to listen on (required)\n"
-            "  --peer ID=HOST:PORT Address and listen port of another peer;\n"
-            "                      repeat once for every other player\n"
-            "  --game ID           Shared game identifier (default: 1)\n"
-            "  --map MAP           classic, crossroads, fortress, or random\n"
-            "  --spectator-port N  Optional read-only TCP observer feed\n"
-            "  --spectate HOST:PORT  Watch a game without joining its turns\n"
-            "  --plain-ui          Use the basic ASCII interface\n"
-            "  --help              Show this help\n"
+            "Options :\n"
+            "  --proto tcp|udp     Protocole de transport (obligatoire)\n"
+            "  --id ID             Identifiant du joueur local : 0..N-1 (obligatoire)\n"
+            "  --players N         Nombre de joueurs : 2..4 (defaut : 2)\n"
+            "  --port PORT         Port local d'ecoute (obligatoire)\n"
+            "  --peer ID=HOST:PORT Identifiant, adresse et port d'un autre pair ;\n"
+            "                      repeter pour chaque autre joueur\n"
+            "  --game ID           Identifiant partage de la partie (defaut : 1)\n"
+            "  --map MAP           classic, crossroads, fortress ou random\n"
+            "  --spectator-port N  Flux d'observation TCP en lecture seule (facultatif)\n"
+            "  --spectate HOST:PORT  Observer une partie sans jouer\n"
+            "  --plain-ui          Utiliser l'interface texte simple\n"
+            "  --help              Afficher cette aide\n"
             "\n"
-            "Example (2 players, TCP, on one machine):\n"
+            "Exemple (2 joueurs, TCP, sur la meme machine) :\n"
             "  %s --proto tcp --id 0 --players 2 --port 5000 \\\n"
             "     --peer 1=127.0.0.1:5001\n"
             "  %s --proto tcp --id 1 --players 2 --port 5001 \\\n"
@@ -88,7 +88,7 @@ static int parse_long(const char *text, long *out)
 }
 
 /*
- * Returns 0 when parsing succeeded, 1 when help was printed, -1 on error.
+ * Renvoie 0 si l'analyse reussit, 1 si l'aide a ete affichee, -1 en cas d'erreur.
  */
 static int parse_args(int argc, char **argv, NetConfig *cfg)
 {
@@ -124,7 +124,7 @@ static int parse_args(int argc, char **argv, NetConfig *cfg)
             continue;
         }
         if (i + 1 >= argc) {
-            fprintf(stderr, "error: missing value for %s\n", arg);
+            fprintf(stderr, "erreur : valeur manquante pour %s\n", arg);
             return -1;
         }
 
@@ -135,14 +135,14 @@ static int parse_args(int argc, char **argv, NetConfig *cfg)
             } else if (strcmp(value, "udp") == 0) {
                 cfg->proto = NET_UDP;
             } else {
-                fprintf(stderr, "error: --proto must be tcp or udp\n");
+                fprintf(stderr, "erreur : --proto doit etre tcp ou udp\n");
                 return -1;
             }
             saw_proto = 1;
         } else if (strcmp(arg, "--id") == 0) {
             long v;
             if (parse_long(argv[++i], &v) != 0 || v < 0 || v >= MAX_PLAYERS) {
-                fprintf(stderr, "error: invalid --id\n");
+                fprintf(stderr, "erreur : --id invalide\n");
                 return -1;
             }
             cfg->id = (int)v;
@@ -151,7 +151,7 @@ static int parse_args(int argc, char **argv, NetConfig *cfg)
             long v;
             if (parse_long(argv[++i], &v) != 0 || v < MIN_PLAYERS ||
                 v > MAX_PLAYERS) {
-                fprintf(stderr, "error: --players must be between %d and %d\n",
+                fprintf(stderr, "erreur : --players doit etre compris entre %d et %d\n",
                         MIN_PLAYERS, MAX_PLAYERS);
                 return -1;
             }
@@ -159,7 +159,7 @@ static int parse_args(int argc, char **argv, NetConfig *cfg)
         } else if (strcmp(arg, "--game") == 0) {
             long v;
             if (parse_long(argv[++i], &v) != 0 || v < 1 || v > 4294967295L) {
-                fprintf(stderr, "error: --game must be between 1 and 4294967295\n");
+                fprintf(stderr, "erreur : --game doit etre compris entre 1 et 4294967295\n");
                 return -1;
             }
             cfg->game_id = (uint32_t)v;
@@ -177,13 +177,13 @@ static int parse_args(int argc, char **argv, NetConfig *cfg)
                        strcmp(value, "4") == 0) {
                 cfg->map_id = MAP_RANDOM;
             } else {
-                fprintf(stderr, "error: --map must be classic, crossroads, fortress, or random\n");
+                fprintf(stderr, "erreur : --map doit etre classic, crossroads, fortress ou random\n");
                 return -1;
             }
         } else if (strcmp(arg, "--port") == 0) {
             long v;
             if (parse_long(argv[++i], &v) != 0 || v < 1 || v > 65535) {
-                fprintf(stderr, "error: --port must be between 1 and 65535\n");
+                fprintf(stderr, "erreur : --port doit etre compris entre 1 et 65535\n");
                 return -1;
             }
             cfg->port = (int)v;
@@ -191,7 +191,7 @@ static int parse_args(int argc, char **argv, NetConfig *cfg)
         } else if (strcmp(arg, "--spectator-port") == 0) {
             long v;
             if (parse_long(argv[++i], &v) != 0 || v < 1 || v > 65535) {
-                fprintf(stderr, "error: invalid --spectator-port\n");
+                fprintf(stderr, "erreur : --spectator-port invalide\n");
                 return -1;
             }
             cfg->spectator_port = (int)v;
@@ -202,13 +202,13 @@ static int parse_args(int argc, char **argv, NetConfig *cfg)
             int written;
             char host[PEER_HOST_MAX];
             if (saw_spectate) {
-                fprintf(stderr, "error: --spectate may only be specified once\n");
+                fprintf(stderr, "erreur : --spectate ne peut etre indique qu'une seule fois\n");
                 return -1;
             }
             written = snprintf(peer_text, sizeof(peer_text), "0=%s", argv[++i]);
             if (written < 0 || written >= (int)sizeof(peer_text) ||
                 net_parse_peer(peer_text, &id, host, sizeof(host), &port) != 0) {
-                fprintf(stderr, "error: --spectate must look like HOST:PORT\n");
+                fprintf(stderr, "erreur : --spectate doit etre au format HOST:PORT\n");
                 return -1;
             }
             snprintf(cfg->watch_host, sizeof(cfg->watch_host), "%s", host);
@@ -220,11 +220,11 @@ static int parse_args(int argc, char **argv, NetConfig *cfg)
             int port;
             char host[PEER_HOST_MAX];
             if (cfg->peer_count >= MAX_PEERS) {
-                fprintf(stderr, "error: too many --peer entries\n");
+                fprintf(stderr, "erreur : trop d'options --peer\n");
                 return -1;
             }
             if (net_parse_peer(argv[++i], &id, host, sizeof(host), &port) != 0) {
-                fprintf(stderr, "error: --peer must look like ID=HOST:PORT\n");
+                fprintf(stderr, "erreur : --peer doit etre au format ID=HOST:PORT\n");
                 return -1;
             }
             cfg->peers[cfg->peer_count].id = id;
@@ -233,7 +233,7 @@ static int parse_args(int argc, char **argv, NetConfig *cfg)
                      sizeof(cfg->peers[cfg->peer_count].host), "%s", host);
             cfg->peer_count++;
         } else {
-            fprintf(stderr, "error: unknown option %s\n", arg);
+            fprintf(stderr, "erreur : option inconnue %s\n", arg);
             return -1;
         }
     }
@@ -241,17 +241,17 @@ static int parse_args(int argc, char **argv, NetConfig *cfg)
     if (cfg->watch_mode) {
         if (saw_proto || saw_id || saw_port || cfg->peer_count != 0 ||
             cfg->spectator_port != 0) {
-            fprintf(stderr, "error: --spectate cannot be combined with player options\n");
+            fprintf(stderr, "erreur : --spectate ne peut pas etre combine aux options joueur\n");
             return -1;
         }
         return 0;
     }
     if (!saw_proto || !saw_id || !saw_port) {
-        fprintf(stderr, "error: --proto, --id and --port are required\n");
+        fprintf(stderr, "erreur : --proto, --id et --port sont obligatoires\n");
         return -1;
     }
     if (cfg->spectator_port == cfg->port) {
-        fprintf(stderr, "error: --spectator-port must differ from --port\n");
+        fprintf(stderr, "erreur : --spectator-port doit etre different de --port\n");
         return -1;
     }
     return 0;
@@ -259,7 +259,7 @@ static int parse_args(int argc, char **argv, NetConfig *cfg)
 
 static void print_input_help(void)
 {
-    ui_log("Commands: move, left, right, fire, state, help, quit");
+    ui_log("Deplacement : W/A/S/D ou fleches | Tir : I/J/K/L | plateau, aide, quitter");
 }
 
 static void render_game(const GameState *game, int local_id,
@@ -299,46 +299,107 @@ static int parse_command(const char *text, Action *action, int *control)
 
     *control = 0;
     if (cmd[0] == '\0') {
-        return 0; /* empty line: just reprompt */
+        return 0; /* ligne vide : redemander la commande */
     }
-    if (strcmp(cmd, "l") == 0 || strcmp(cmd, "left") == 0 ||
-        strcmp(cmd, "a") == 0) {
-        *action = ACT_ROT_L;
+    if (strcmp(cmd, "up") == 0 || strcmp(cmd, "haut") == 0 ||
+        strcmp(cmd, "w") == 0 ||
+        strcmp(cmd, "move-up") == 0) {
+        *action = ACT_MOVE_N;
         return 1;
     }
-    if (strcmp(cmd, "r") == 0 || strcmp(cmd, "right") == 0 ||
-        strcmp(cmd, "d") == 0) {
-        *action = ACT_ROT_R;
+    if (strcmp(cmd, "right") == 0 || strcmp(cmd, "droite") == 0 ||
+        strcmp(cmd, "d") == 0 ||
+        strcmp(cmd, "move-right") == 0) {
+        *action = ACT_MOVE_E;
         return 1;
     }
-    if (strcmp(cmd, "m") == 0 || strcmp(cmd, "move") == 0 ||
-        strcmp(cmd, "w") == 0) {
-        *action = ACT_MOVE;
+    if (strcmp(cmd, "down") == 0 || strcmp(cmd, "bas") == 0 ||
+        strcmp(cmd, "s") == 0 ||
+        strcmp(cmd, "move-down") == 0) {
+        *action = ACT_MOVE_S;
         return 1;
     }
-    if (strcmp(cmd, "f") == 0 || strcmp(cmd, "fire") == 0) {
-        *action = ACT_FIRE;
+    if (strcmp(cmd, "left") == 0 || strcmp(cmd, "gauche") == 0 ||
+        strcmp(cmd, "a") == 0 ||
+        strcmp(cmd, "move-left") == 0) {
+        *action = ACT_MOVE_W;
         return 1;
     }
-    if (strcmp(cmd, "h") == 0 || strcmp(cmd, "help") == 0) {
+    if (strcmp(cmd, "i") == 0 || strcmp(cmd, "tir-haut") == 0 ||
+        strcmp(cmd, "fire-up") == 0 ||
+        strcmp(cmd, "shoot-up") == 0) {
+        *action = ACT_FIRE_N;
+        return 1;
+    }
+    if (strcmp(cmd, "l") == 0 || strcmp(cmd, "tir-droite") == 0 ||
+        strcmp(cmd, "fire-right") == 0 ||
+        strcmp(cmd, "shoot-right") == 0) {
+        *action = ACT_FIRE_E;
+        return 1;
+    }
+    if (strcmp(cmd, "k") == 0 || strcmp(cmd, "tir-bas") == 0 ||
+        strcmp(cmd, "fire-down") == 0 ||
+        strcmp(cmd, "shoot-down") == 0) {
+        *action = ACT_FIRE_S;
+        return 1;
+    }
+    if (strcmp(cmd, "j") == 0 || strcmp(cmd, "tir-gauche") == 0 ||
+        strcmp(cmd, "fire-left") == 0 ||
+        strcmp(cmd, "shoot-left") == 0) {
+        *action = ACT_FIRE_W;
+        return 1;
+    }
+    if (strcmp(cmd, "h") == 0 || strcmp(cmd, "aide") == 0 ||
+        strcmp(cmd, "help") == 0) {
         *control = 1;
         return 0;
     }
-    if (strcmp(cmd, "s") == 0 || strcmp(cmd, "state") == 0) {
+    if (strcmp(cmd, "etat") == 0 || strcmp(cmd, "state") == 0 ||
+        strcmp(cmd, "plateau") == 0 || strcmp(cmd, "redessiner") == 0 ||
+        strcmp(cmd, "redraw") == 0) {
         *control = 2;
         return 0;
     }
-    if (strcmp(cmd, "q") == 0 || strcmp(cmd, "quit") == 0) {
+    if (strcmp(cmd, "q") == 0 || strcmp(cmd, "quitter") == 0 ||
+        strcmp(cmd, "quit") == 0) {
         *control = 3;
         return 0;
     }
     return -1;
 }
 
+static void report_move_contact(const GameState *game, int player,
+                                Action action, int old_x, int old_y)
+{
+    int i;
+    const Tank *tank;
+
+    if (action < ACT_MOVE_N || action > ACT_MOVE_W) {
+        return;
+    }
+
+    tank = &game->tanks[player];
+    if (tank->x == old_x && tank->y == old_y) {
+        printf("[collision] P%d percute un autre char : deplacement bloque, tour consomme\n",
+               player);
+        return;
+    }
+
+    for (i = 0; i < game->nplayers; i++) {
+        const Flag *flag = &game->flags[i];
+        if (i != player && flag->alive && flag->x == tank->x &&
+            flag->y == tank->y) {
+            printf("[flag] P%d atteint le drapeau de base de P%d ; il reste intact\n",
+                   player, i);
+            return;
+        }
+    }
+}
+
 /*
- * Handles one ACTION message from from_peer.
- * Returns 1 when applied, 0 when rejected/ignored/duplicate, -1 on divergence
- * or fatal send failure.
+ * Traite un message ACTION recu de from_peer.
+ * Renvoie 1 si l'action est appliquee, 0 si elle est refusee/ignoree/dupliquee,
+ * -1 en cas de divergence ou d'echec fatal d'envoi.
  */
 static int process_incoming_action(Net *net, GameState *game, uint64_t *hashp,
                                    int from_peer, const Message *msg,
@@ -349,14 +410,14 @@ static int process_incoming_action(Net *net, GameState *game, uint64_t *hashp,
     const char *reason;
 
     if (msg->game_id != net->cfg.game_id) {
-        printf("[drop] P%d sent an action for another game (%" PRIu32 ")\n",
+        printf("[drop] P%d a envoye une action pour une autre partie (%" PRIu32 ")\n",
                from_peer, msg->game_id);
         fflush(stdout);
         return 0;
     }
 
     if (msg->player != from_peer) {
-        printf("[security] P%d tried to send an action as P%d: rejected\n",
+        printf("[security] P%d a tente d'agir en tant que P%d : action refusee\n",
                from_peer, msg->player);
         proto_format_reject(out, sizeof(out), net->cfg.game_id, msg->turn,
                             from_peer, "sender_mismatch");
@@ -369,11 +430,11 @@ static int process_incoming_action(Net *net, GameState *game, uint64_t *hashp,
         last->sender == from_peer && msg->action == last->action &&
         msg->hash == last->prev_hash) {
         if (game->turn == last->turn + 1 && *hashp == last->post_hash) {
-            /* Duplicate caused by a lost ACK (mainly UDP): confirm again. */
+            /* Doublon du a la perte d'un ACK (surtout UDP) : confirmer a nouveau. */
             proto_format_ack(out, sizeof(out), net->cfg.game_id, last->turn,
                              last->post_hash);
             net_send_line(net, from_peer, out);
-            printf("[duplicate] re-sent ACK for turn %" PRIu32 " to P%d\n",
+            printf("[duplicate] ACK du tour %" PRIu32 " renvoye a P%d\n",
                    last->turn, from_peer);
             fflush(stdout);
             return 0;
@@ -392,7 +453,7 @@ static int process_incoming_action(Net *net, GameState *game, uint64_t *hashp,
     }
 
     if (msg->turn != game->turn) {
-        printf("[reject] P%d turn %" PRIu32 " %s: wrong_sequence (expected %" PRIu32 ")\n",
+        printf("[reject] P%d, tour %" PRIu32 ", %s : mauvaise sequence (attendu : %" PRIu32 ")\n",
                from_peer, msg->turn, game_action_name((Action)msg->action),
                game->turn);
         proto_format_reject(out, sizeof(out), net->cfg.game_id, msg->turn,
@@ -403,8 +464,8 @@ static int process_incoming_action(Net *net, GameState *game, uint64_t *hashp,
     }
 
     if (msg->hash != *hashp) {
-        printf("[DIVERGENCE] before turn %" PRIu32 ": P%d has prev hash %016" PRIx64
-               ", local state is %016" PRIx64 "\n",
+        printf("[DIVERGENCE] avant le tour %" PRIu32 " : P%d a le hash precedent %016" PRIx64
+               ", l'etat local a le hash %016" PRIx64 "\n",
                msg->turn, from_peer, msg->hash, *hashp);
         proto_format_reject(out, sizeof(out), net->cfg.game_id, msg->turn,
                             from_peer, "hash_mismatch");
@@ -415,7 +476,7 @@ static int process_incoming_action(Net *net, GameState *game, uint64_t *hashp,
 
     reason = game_validate(game, msg->turn, from_peer, (Action)msg->action);
     if (reason != NULL) {
-        printf("[reject] P%d turn %" PRIu32 " %s: %s\n",
+        printf("[reject] P%d, tour %" PRIu32 ", %s : %s\n",
                from_peer, msg->turn, game_action_name((Action)msg->action),
                reason);
         proto_format_reject(out, sizeof(out), net->cfg.game_id, msg->turn,
@@ -425,9 +486,15 @@ static int process_incoming_action(Net *net, GameState *game, uint64_t *hashp,
         return 0;
     }
 
-    if (game_apply(game, from_peer, (Action)msg->action) != 0) {
-        printf("[error] local apply failed for a previously valid action\n");
-        return -1;
+    {
+        int old_x = game->tanks[from_peer].x;
+        int old_y = game->tanks[from_peer].y;
+        if (game_apply(game, from_peer, (Action)msg->action) != 0) {
+            printf("[error] echec de l'application locale d'une action pourtant valide\n");
+            return -1;
+        }
+        report_move_contact(game, from_peer, (Action)msg->action,
+                            old_x, old_y);
     }
 
     last->valid = 1;
@@ -441,11 +508,11 @@ static int process_incoming_action(Net *net, GameState *game, uint64_t *hashp,
     proto_format_ack(out, sizeof(out), net->cfg.game_id, msg->turn,
                      last->post_hash);
     if (net_send_line(net, from_peer, out) != 0) {
-        printf("[error] could not send ACK to P%d\n", from_peer);
+        printf("[error] impossible d'envoyer l'ACK a P%d\n", from_peer);
         return -1;
     }
 
-    printf("[action] P%d turn %" PRIu32 " %s -> %s | state hash %016" PRIx64 "\n",
+    printf("[action] P%d, tour %" PRIu32 ", %s -> %s | hash d'etat %016" PRIx64 "\n",
            from_peer, msg->turn, game_action_name((Action)msg->action),
            net_peer_label(net, from_peer), *hashp);
     spectator_server_publish(spectators, game);
@@ -454,8 +521,8 @@ static int process_incoming_action(Net *net, GameState *game, uint64_t *hashp,
 }
 
 /*
- * Waits for ACK/REJECT from every peer after broadcasting the local action.
- * UDP retransmits the action until every peer has acknowledged it.
+ * Attend ACK/REJECT de chaque pair apres la diffusion de l'action locale.
+ * En UDP, l'action est retransmise jusqu'a l'acquittement de tous les pairs.
  */
 static int wait_for_acks(Net *net, GameState *game, const char *action_line,
                          uint32_t turn, uint64_t post_hash)
@@ -478,7 +545,7 @@ static int wait_for_acks(Net *net, GameState *game, const char *action_line,
             return 0;
         }
         if (current >= deadline) {
-            printf("[error] timeout waiting for acknowledgements on turn %" PRIu32 "\n",
+            printf("[error] delai d'attente des accuses de reception depasse au tour %" PRIu32 "\n",
                    turn);
             return -1;
         }
@@ -513,7 +580,7 @@ static int wait_for_acks(Net *net, GameState *game, const char *action_line,
         {
             int rc = net_poll_line(net, line, sizeof(line), &from_peer, timeout);
             if (rc < 0) {
-                printf("[error] connection lost while waiting for ACK\n");
+                printf("[error] connexion perdue en attente de l'ACK\n");
                 return -1;
             }
             if (rc == 0) {
@@ -524,7 +591,7 @@ static int wait_for_acks(Net *net, GameState *game, const char *action_line,
         {
             Message msg;
             if (proto_parse(line, &msg) != 0) {
-                printf("[warn] malformed message from P%d ignored\n", from_peer);
+                printf("[warn] message mal forme recu de P%d, ignore\n", from_peer);
                 continue;
             }
             if (msg.type == MSG_ACK) {
@@ -536,33 +603,33 @@ static int wait_for_acks(Net *net, GameState *game, const char *action_line,
                     continue;
                 }
                 if (msg.hash != post_hash) {
-                    printf("[DIVERGENCE] P%d ACK for turn %" PRIu32
-                           " has post hash %016" PRIx64 ", local is %016" PRIx64 "\n",
+                    printf("[DIVERGENCE] l'ACK de P%d au tour %" PRIu32
+                           " contient le hash final %016" PRIx64 ", le hash local est %016" PRIx64 "\n",
                            from_peer, turn, msg.hash, post_hash);
                     return -1;
                 }
                 acked[from_peer] = 1;
                 ack_count++;
-                printf("[ack] P%d confirmed turn %" PRIu32 "\n", from_peer, turn);
+                printf("[ack] P%d a confirme le tour %" PRIu32 "\n", from_peer, turn);
                 fflush(stdout);
             } else if (msg.type == MSG_REJECT) {
                 if (msg.game_id != net->cfg.game_id || msg.player != from_peer) {
                     continue;
                 }
-                printf("[reject] P%d refused turn %" PRIu32 ": %s\n",
+                printf("[reject] P%d a refuse le tour %" PRIu32 " : %s\n",
                        from_peer, msg.turn, msg.reason);
-                printf("[error] stopping to avoid hiding a state divergence\n");
+                printf("[error] arret pour eviter de masquer une divergence d'etat\n");
                 return -1;
             } else if (msg.type == MSG_ACTION) {
                 /*
-                 * Our own action is still awaiting acknowledgements, so no
-                 * remote action can be valid yet. In particular, do not let
-                 * the next player advance the state early.
+                 * Notre action attend encore ses accuses de reception : aucune
+                 * action distante n'est valide. Le joueur suivant ne doit pas
+                 * faire avancer l'etat prematurement.
                  */
                 char out[PROTO_LINE_MAX];
                 const char *reason = game->finished ? "game_over" :
                     (msg.turn != game->turn ? "wrong_sequence" : "not_your_turn");
-                printf("[reject] P%d turn %" PRIu32 " %s: %s (local ACK pending)\n",
+                printf("[reject] P%d, tour %" PRIu32 ", %s : %s (ACK local en attente)\n",
                        from_peer, msg.turn, game_action_name((Action)msg.action),
                        reason);
                 proto_format_reject(out, sizeof(out), net->cfg.game_id,
@@ -570,7 +637,7 @@ static int wait_for_acks(Net *net, GameState *game, const char *action_line,
                 net_send_line(net, from_peer, out);
                 fflush(stdout);
             } else if (msg.type == MSG_BYE) {
-                printf("[error] P%d left the game\n", from_peer);
+                printf("[error] P%d a quitte la partie\n", from_peer);
                 return -1;
             }
         }
@@ -578,14 +645,14 @@ static int wait_for_acks(Net *net, GameState *game, const char *action_line,
 }
 
 /*
- * Returns 1 when the local player chose to quit, 0 when the turn completed,
- * -1 on network / protocol error.
+ * Renvoie 1 si le joueur local a choisi de quitter, 0 si le tour est termine,
+ * -1 en cas d'erreur reseau ou de protocole.
  */
 static int play_local_turn(Net *net, GameState *game, uint64_t *hashp,
                            LastApplied *last, SpectatorServer *spectators)
 {
     char input[128];
-    Action action = ACT_ROT_L;
+    Action action = ACT_MOVE_N;
     SpectatorIdleContext idle = {spectators, game};
 
     for (;;) {
@@ -596,14 +663,16 @@ static int play_local_turn(Net *net, GameState *game, uint64_t *hashp,
 
         if (ui_prompt(net->cfg.id, input, sizeof(input), pump_spectators,
                       &idle) != 0) {
-            printf("\n[local] end of input while waiting for a command\n");
+            printf("\n[local] fin de l'entree en attente d'une commande\n");
             return -1;
         }
         newline = strchr(input, '\n');
         if (newline == NULL) {
-            int c;
-            while ((c = getchar()) != '\n' && c != EOF) {
-                /* discard the rest of an overlong line */
+            if (!ui_is_active()) {
+                int c;
+                while ((c = getchar()) != '\n' && c != EOF) {
+                    /* ignorer le reste d'une ligne trop longue */
+                }
             }
         } else {
             *newline = '\0';
@@ -621,21 +690,21 @@ static int play_local_turn(Net *net, GameState *game, uint64_t *hashp,
                 char bye[PROTO_LINE_MAX];
                 proto_format_bye(bye, sizeof(bye), net->cfg.game_id);
                 net_broadcast(net, bye);
-                printf("[local] leaving the game\n");
+                printf("[local] vous quittez la partie\n");
                 return 1;
             } else if (parsed < 0) {
-                printf("Unknown command. Type 'h' for help.\n");
+                printf("Commande inconnue. Saisissez « h » pour afficher l'aide.\n");
             }
             continue;
         }
         if (parsed < 0) {
-            printf("Unknown command. Type 'h' for help.\n");
+            printf("Commande inconnue. Saisissez « h » pour afficher l'aide.\n");
             continue;
         }
 
         reason = game_validate(game, game->turn, net->cfg.id, action);
         if (reason != NULL) {
-            printf("Illegal action: %s\n", reason);
+            printf("Action illegale : %s\n", reason);
             continue;
         }
         break;
@@ -646,12 +715,15 @@ static int play_local_turn(Net *net, GameState *game, uint64_t *hashp,
         uint32_t turn = game->turn;
         uint64_t prev_hash = *hashp;
         uint64_t post_hash;
+        int old_x = game->tanks[net->cfg.id].x;
+        int old_y = game->tanks[net->cfg.id].y;
         int rc;
 
         if (game_apply(game, net->cfg.id, action) != 0) {
-            printf("[error] could not apply local action\n");
+            printf("[error] impossible d'appliquer l'action locale\n");
             return -1;
         }
+        report_move_contact(game, net->cfg.id, action, old_x, old_y);
         post_hash = game_hash(game);
         *hashp = post_hash;
 
@@ -664,14 +736,14 @@ static int play_local_turn(Net *net, GameState *game, uint64_t *hashp,
 
         proto_format_action(out, sizeof(out), net->cfg.game_id, turn,
                             net->cfg.id, (int)action, prev_hash);
-        printf("[send] P%d turn %" PRIu32 " %s | prev %016" PRIx64
-               " -> post %016" PRIx64 "\n",
+        printf("[send] P%d, tour %" PRIu32 ", %s | avant %016" PRIx64
+               " -> apres %016" PRIx64 "\n",
                net->cfg.id, turn, game_action_name(action), prev_hash,
                post_hash);
         fflush(stdout);
 
         if (net_broadcast(net, out) != 0) {
-            printf("[error] could not send ACTION to every peer\n");
+            printf("[error] impossible d'envoyer ACTION a tous les pairs\n");
             return -1;
         }
         rc = wait_for_acks(net, game, out, turn, post_hash);
@@ -679,7 +751,7 @@ static int play_local_turn(Net *net, GameState *game, uint64_t *hashp,
             return -1;
         }
         spectator_server_publish(spectators, game);
-        printf("[state] P%d turn %" PRIu32 " hash %016" PRIx64 "\n",
+        printf("[state] P%d, tour %" PRIu32 ", hash %016" PRIx64 "\n",
                net->cfg.id, turn, post_hash);
         fflush(stdout);
     }
@@ -700,8 +772,18 @@ static int wait_for_remote_turn(Net *net, GameState *game, uint64_t *hashp,
         Message msg;
 
         rc = net_poll_line(net, line, sizeof(line), &from_peer, 1000);
+        if (ui_poll_quit()) {
+            char bye[PROTO_LINE_MAX];
+            if (proto_format_bye(bye, sizeof(bye), net->cfg.game_id) < 0 ||
+                net_broadcast(net, bye) != 0) {
+                printf("[error] impossible d'informer les pairs avant de quitter\n");
+                return -1;
+            }
+            printf("[local] vous quittez la partie\n");
+            return 1;
+        }
         if (rc < 0) {
-            printf("[error] connection lost while waiting for P%d\n",
+            printf("[error] connexion perdue en attendant P%d\n",
                    game->current);
             return -1;
         }
@@ -710,7 +792,7 @@ static int wait_for_remote_turn(Net *net, GameState *game, uint64_t *hashp,
             continue;
         }
         if (proto_parse(line, &msg) != 0) {
-            printf("[warn] malformed message from P%d ignored\n", from_peer);
+            printf("[warn] message mal forme recu de P%d, ignore\n", from_peer);
             fflush(stdout);
             continue;
         }
@@ -722,22 +804,22 @@ static int wait_for_remote_turn(Net *net, GameState *game, uint64_t *hashp,
                 return -1;
             }
             if (applied > 0) {
-                printf("[state] P%d turn %" PRIu32 " hash %016" PRIx64 "\n",
+                printf("[state] P%d, tour %" PRIu32 ", hash %016" PRIx64 "\n",
                        net->cfg.id, (uint32_t)(game->turn - 1),
                        game_hash(game));
                 fflush(stdout);
                 render_game(game, net->cfg.id,
                             net->cfg.proto == NET_TCP ? "TCP" : "UDP",
                             net->cfg.has_ansi);
-                return 0; /* it may be our turn now */
+                return 0; /* le tour peut maintenant etre le notre */
             }
         } else if (msg.type == MSG_BYE) {
-            printf("[error] P%d left the game\n", from_peer);
+            printf("[error] P%d a quitte la partie\n", from_peer);
             return -1;
         } else if (msg.type == MSG_HELLO) {
-            printf("[warn] unexpected HELLO from P%d ignored\n", from_peer);
+            printf("[warn] HELLO inattendu recu de P%d, ignore\n", from_peer);
         }
-        /* Stale ACK/REJECT messages outside an active send are ignored. */
+        /* Les ACK/REJECT perimes hors d'un envoi actif sont ignores. */
     }
 }
 
@@ -752,16 +834,16 @@ static int run_game(Net *net, SpectatorServer *spectators)
     memset(&last, 0, sizeof(last));
     if (game_init_map(&game, net->cfg.nplayers, net->cfg.game_id,
                       net->cfg.map_id) != 0) {
-        fprintf(stderr, "error: could not initialize selected map\n");
+        fprintf(stderr, "erreur : impossible d'initialiser la carte choisie\n");
         return 1;
     }
     hash = game_hash(&game);
 
-    printf("\nTank Duel P2P | game %" PRIu32 " | %s | P%d of %d\n",
+    printf("\nTank Duel P2P | partie %" PRIu32 " | %s | P%d sur %d\n",
            net->cfg.game_id, net->cfg.proto == NET_TCP ? "TCP" : "UDP",
            net->cfg.id, net->cfg.nplayers);
-    printf("Map: %s\n", game_map_name(game.map_id));
-    printf("Initial state hash: %016" PRIx64 "\n", hash);
+    printf("Carte : %s\n", game_map_name(game.map_id));
+    printf("Hash initial de l'etat : %016" PRIx64 "\n", hash);
     render_game(&game, net->cfg.id,
                 net->cfg.proto == NET_TCP ? "TCP" : "UDP", net->cfg.has_ansi);
     spectator_server_publish(spectators, &game);
@@ -779,8 +861,13 @@ static int run_game(Net *net, SpectatorServer *spectators)
                 break;
             }
         } else {
-            if (wait_for_remote_turn(net, &game, &hash, &last,
-                                     spectators) != 0) {
+            int r = wait_for_remote_turn(net, &game, &hash, &last,
+                                         spectators);
+            if (r == 1) {
+                quit = 1;
+                break;
+            }
+            if (r < 0) {
                 rc = 1;
                 break;
             }
@@ -790,19 +877,20 @@ static int run_game(Net *net, SpectatorServer *spectators)
     if (!quit) {
         if (rc == 0 && game.finished) {
             if (game.winner >= 0) {
-                printf("\nGame over. Winner: P%d. Final state hash: %016" PRIx64 "\n",
+                printf("\nPartie terminee. Vainqueur : P%d. Hash final de l'etat : %016" PRIx64 "\n",
                        game.winner, hash);
             } else {
-                printf("\nGame over. Draw. Final state hash: %016" PRIx64 "\n",
+                printf("\nPartie terminee. Match nul. Hash final de l'etat : %016" PRIx64 "\n",
                        hash);
             }
             if (game.winner == net->cfg.id) {
-                printf("You win!\n");
+                printf("Vous avez gagne !\n");
             } else if (game.winner >= 0) {
-                printf("P%d wins.\n", game.winner);
+                printf("P%d a gagne.\n", game.winner);
             }
+            ui_wait_for_exit();
         } else {
-            printf("\nGame stopped with an error. Local state hash: %016" PRIx64 "\n",
+            printf("\nPartie interrompue a cause d'une erreur. Hash de l'etat local : %016" PRIx64 "\n",
                    hash);
         }
     }
@@ -817,14 +905,14 @@ static int run_spectator(const NetConfig *cfg)
     char err[256];
     int saw_final_state = 0;
 
-    ui_log("[spectator] connecting to %s:%d",
+    ui_log("[spectator] connexion a %s:%d",
            cfg->watch_host, cfg->watch_port);
     if (spectator_client_connect(&client, cfg->watch_host, cfg->watch_port,
                                  err, sizeof(err)) != 0) {
         ui_log("[spectator] %s", err);
         return 1;
     }
-    ui_log("[spectator] connected; read-only view");
+    ui_log("[spectator] connecte ; affichage en lecture seule");
 
     for (;;) {
         char line[PROTO_LINE_MAX];
@@ -839,7 +927,7 @@ static int run_spectator(const NetConfig *cfg)
             if (saw_final_state) {
                 break;
             }
-            ui_log("[spectator] host closed the feed before game completion");
+            ui_log("[spectator] l'hote a ferme le flux avant la fin de la partie");
             spectator_client_close(&client);
             return 1;
         }
@@ -847,7 +935,7 @@ static int run_spectator(const NetConfig *cfg)
             continue;
         }
         if (proto_parse(line, &msg) != 0 || msg.type != MSG_STATE) {
-            ui_log("[spectator] invalid state snapshot received");
+            ui_log("[spectator] snapshot d'etat invalide recu");
             spectator_client_close(&client);
             return 1;
         }
@@ -855,7 +943,7 @@ static int run_spectator(const NetConfig *cfg)
             GameState game;
             if (game_init_map(&game, msg.nplayers, msg.game_id,
                               msg.map_id) != 0) {
-                ui_log("[spectator] snapshot has invalid game configuration");
+                ui_log("[spectator] configuration de partie invalide dans le snapshot");
                 spectator_client_close(&client);
                 return 1;
             }
@@ -864,15 +952,16 @@ static int run_spectator(const NetConfig *cfg)
             game.finished = msg.finished;
             game.winner = msg.winner;
             memcpy(game.tanks, msg.tanks, sizeof(game.tanks));
+            memcpy(game.flags, msg.flags, sizeof(game.flags));
             if (game_hash(&game) != msg.hash) {
-                ui_log("[spectator] snapshot hash mismatch; refusing inconsistent state");
+                ui_log("[spectator] hash du snapshot different ; etat incoherent refuse");
                 spectator_client_close(&client);
                 return 1;
             }
             if (ui_is_active()) {
-                ui_render_game(&game, -1, "SPECTATOR");
+                ui_render_game(&game, -1, "SPECTATEUR");
             } else {
-                game_render(&game, -1, "SPECTATOR", 0);
+                game_render(&game, -1, "SPECTATEUR", 0);
             }
             saw_final_state = game.finished;
         }
@@ -900,7 +989,7 @@ int main(int argc, char **argv)
     }
 
     if (ui_init(cfg.use_ui) != 0) {
-        fprintf(stderr, "error: could not initialize ncurses terminal UI\n");
+        fprintf(stderr, "erreur : impossible d'initialiser l'interface ncurses\n");
         return 1;
     }
     if (cfg.watch_mode) {
@@ -912,7 +1001,7 @@ int main(int argc, char **argv)
     if (spectator_server_init(&spectators, cfg.spectator_port,
                               err, sizeof(err)) != 0) {
         ui_shutdown();
-        fprintf(stderr, "spectator setup failed: %s\n", err);
+        fprintf(stderr, "echec de la configuration du spectateur : %s\n", err);
         return 1;
     }
 
@@ -921,7 +1010,7 @@ int main(int argc, char **argv)
     if (net_setup(&net, &cfg, err, sizeof(err)) != 0) {
         spectator_server_close(&spectators);
         ui_shutdown();
-        fprintf(stderr, "network setup failed: %s\n", err);
+        fprintf(stderr, "echec de la configuration reseau : %s\n", err);
         return 1;
     }
 

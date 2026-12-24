@@ -1,330 +1,367 @@
-# Tank Duel P2P — protocol and consistency specification
+# Tank Duel P2P — specification du protocole et de la coherence
 
-This document describes the on-the-wire protocol, the turn state machine, the
-validation order, the map handshake, and the read-only spectator feed. It
-matches version `TANKDUEL/2` implemented in `src/protocol.c`, `src/net.c`,
-`src/spectator.c`, and `src/main.c`.
+Ce document decrit le protocole reseau, la machine a etats des tours, l'ordre
+des verifications, la negociation de carte et le flux des spectateurs en lecture
+seule. Il correspond a la version `TANKDUEL/4` implementee dans
+`src/protocol.c`, `src/net.c`, `src/spectator.c` et `src/main.c`.
 
-## 1. Design goals and non-goals
+## 1. Objectifs et exclusions
 
-Goals:
+Objectifs :
 
-- one program per player, with no central server or coordinator;
-- every peer keeps a complete local copy of the game state;
-- only the player whose turn it is may propose an action;
-- every other peer checks the action before applying it;
-- all honest peers reach the same state, and any difference is detected and
-  reported rather than hidden;
-- the same application protocol works over TCP and UDP;
-- 2 to 4 players, so the multi-peer extension is met by adding real players.
-- spectators can receive validated full-state snapshots without joining the
-  turn order or the player ACK quorum.
+- un programme par joueur, sans serveur central ni coordinateur ;
+- chaque pair conserve une copie complete de l'etat de la partie ;
+- seul le joueur dont c'est le tour peut proposer une action ;
+- les autres pairs verifient cette action avant de l'appliquer ;
+- tous les pairs honnetes atteignent le meme etat ; tout ecart est detecte et
+  signale plutot que masque ;
+- le meme protocole applicatif fonctionne sur TCP et UDP ;
+- de 2 a 4 joueurs, afin de satisfaire l'extension multi-pairs ;
+- les spectateurs recoivent des snapshots complets verifies sans participer a
+  l'ordre des tours ni au quorum d'ACK des joueurs.
 
-Non-goals (deliberate, for the course's security analysis): authentication,
-confidentiality, integrity against an active attacker, NAT traversal, and
-recovery after a peer disconnects. The protocol is plain ASCII so Wireshark can
-show every message.
+Exclusions volontaires (pour l'analyse de securite du cours) : authentification,
+confidentialite, protection d'integrite contre un attaquant actif, traversee
+NAT et reprise apres la deconnexion d'un pair. Le protocole est en ASCII afin
+que Wireshark puisse afficher chaque message.
 
 ## 2. Messages
 
-Every message is one ASCII line terminated by `\n`. A line is at most 511
-characters plus the terminator (`PROTO_LINE_MAX = 512`). Fields are separated
-by single spaces. The parser rejects missing, extra, unknown, or out-of-range
-fields and never accepts a partial match.
+Chaque message est une ligne ASCII terminee par `\n`. Sa longueur maximale est
+de 511 caracteres, plus le caractere de fin (`PROTO_LINE_MAX = 512`). Les
+champs sont separes par des espaces. Le parseur refuse les champs manquants,
+supplementaires, inconnus ou hors limites ; il n'accepte jamais de correspondance
+partielle.
 
-| Message | Format | Sender | Meaning |
+| Message | Format | Emetteur | Signification |
 |---|---|---|---|
-| `HELLO` | `HELLO TANKDUEL/2 <id> <nplayers> <game_id> <map_id>` | both ends of a TCP connection | identifies the sender and checks the shared game/map configuration |
-| `ACTION` | `ACTION <game_id> <turn> <player> <ACTION> <prev_hash>` | active player to every peer | proposes the action for sequence number `turn` |
-| `ACK` | `ACK <game_id> <turn> <post_hash>` | each receiver to the active player | confirms that the action was applied and reports the resulting hash |
-| `REJECT` | `REJECT <game_id> <turn> <player> <reason>` | receiver to the sender | refuses an action; includes a machine-readable reason |
-| `BYE` | `BYE <game_id>` | leaving player to every peer | voluntary departure |
-| `STATE` | `STATE <game_id> <map_id> <nplayers> <turn> <current> <finished> <winner> <hash> <20 tank fields>` | game peer to read-only spectator, TCP only | complete deterministic snapshot for the viewer |
+| `HELLO` | `HELLO TANKDUEL/4 <id> <nplayers> <game_id> <map_id>` | les deux extremites d'une connexion TCP | identifie l'emetteur et verifie la configuration de partie et de carte commune |
+| `ACTION` | `ACTION <game_id> <turn> <player> <ACTION> <prev_hash>` | joueur actif vers chaque pair | propose l'action pour le numero de sequence `turn` |
+| `ACK` | `ACK <game_id> <turn> <post_hash>` | chaque recepteur vers le joueur actif | confirme l'application de l'action et renvoie le hash resultant |
+| `REJECT` | `REJECT <game_id> <turn> <player> <reason>` | recepteur vers l'emetteur | refuse une action avec une raison lisible par la machine |
+| `BYE` | `BYE <game_id>` | joueur qui quitte, vers tous les pairs | signale un depart volontaire |
+| `STATE` | `STATE <game_id> <map_id> <nplayers> <turn> <current> <finished> <winner> <hash> <28 champs chars/drapeaux>` | pair de jeu vers un spectateur, TCP uniquement | snapshot deterministe complet destine a l'observateur |
 
-Field rules:
+Regles des champs :
 
-- `<id>`, `<player>`: decimal player ids; `0 <= id < nplayers <= 4`.
-- `<nplayers>`: decimal, `2..4`; `<game_id>`: unsigned 32-bit decimal.
-- `<map_id>`: `1` classic, `2` crossroads, `3` fortress, or `4` seeded random.
-  For `random`, the shared `game_id` is the seed, so each peer constructs the
-  same wall layout.
-- `<turn>`: unsigned 32-bit decimal. It is the **0-based sequence number of
-  the action**, equal to the number of actions already applied. The first
-  action has `turn 0`.
-- `<ACTION>`: exactly one of `ROT_L`, `ROT_R`, `MOVE`, `FIRE`.
-- `<prev_hash>`, `<post_hash>`: exactly 16 lowercase hexadecimal digits
-  (64-bit value, leading zeros kept). Uppercase, short, long, or `0x`-prefixed
-  values are malformed.
-- `<reason>`: one token without spaces. Reasons emitted by this version:
+- `<id>`, `<player>` : identifiants decimaux des joueurs ;
+  `0 <= id < nplayers <= 4`.
+- `<nplayers>` : entier decimal entre 2 et 4 ; `<game_id>` : entier decimal
+  non signe sur 32 bits.
+- `<map_id>` : `1` classique, `2` crossroads, `3` fortress ou `4` aleatoire
+  deterministe. Pour la carte `random`, `game_id` partage sert de graine ; tous
+  les pairs construisent ainsi le meme plateau.
+- `<turn>` : entier decimal non signe sur 32 bits. C'est le **numero de
+  sequence de l'action, a partir de 0**, egal au nombre d'actions deja
+  appliquees. La premiere action porte `turn 0`.
+- `<ACTION>` : `MOVE_UP`, `MOVE_RIGHT`, `MOVE_DOWN`, `MOVE_LEFT`, `FIRE_UP`,
+  `FIRE_RIGHT`, `FIRE_DOWN` ou `FIRE_LEFT`.
+- Chaque joueur a un drapeau de base sur sa case de depart. Un tir parcourt la
+  direction indiquee et s'arrete au premier mur, char ou drapeau adverse. Sur
+  une case qui contient a la fois un char et un drapeau, le drapeau est
+  verifie en premier ; sa destruction elimine son proprietaire. Un tir qui
+  touche un char lui inflige un degat.
+- Un deplacement dans un mur est refuse. Un deplacement vers un autre char
+  vivant ne deplace pas le joueur, consomme son tour et signale une collision.
+  Un deplacement sur un drapeau adverse signale le contact mais ne capture pas
+  le drapeau.
+- `<prev_hash>`, `<post_hash>` : exactement 16 chiffres hexadecimaux minuscules
+  (valeur 64 bits, zeros de tete conserves). Les majuscules, valeurs trop
+  courtes ou longues et prefixes `0x` sont mal formes.
+- `<reason>` : un seul mot, sans espaces. Raisons emises par cette version :
   `not_your_turn`, `wrong_sequence`, `game_over`, `sender_mismatch`,
   `hash_mismatch`, `bad_player`, `dead_player`, `bad_action`, `blocked`.
 
-The parser (`proto_parse`) classifies malformed lines separately from valid
-messages. A malformed line is logged as `[warn] malformed message ... ignored`
-and has no effect on the game state.
+Le parseur (`proto_parse`) distingue les lignes mal formees des messages
+valides. Une ligne invalide est signalee par
+`[warn] message mal forme ... ignore` et ne modifie pas l'etat de la partie.
 
-### Example exchange
+### Exemple d'echange
 
-Two players, game 101, at the start of the game:
-
-```text
-HELLO TANKDUEL/2 0 2 101 1       (P0 -> P1, TCP only)
-HELLO TANKDUEL/2 1 2 101 1       (P1 -> P0, TCP only)
-ACTION 101 0 0 MOVE 870b3166982dc989
-ACK 101 0 755b12b3728bd870
-ACTION 101 1 1 ROT_R 755b12b3728bd870
-ACK 101 1 af0ee0c58bb19ad9
-```
-
-`turn 0` is P0's first action; `prev_hash` is the hash of the initial state;
-the ACK carries the hash after applying it. The sender's own log line for the
-same action is:
+Deux joueurs, partie 101, au debut du jeu :
 
 ```text
-[send] P0 turn 0 MOVE | prev 870b3166982dc989 -> post 755b12b3728bd870
+HELLO TANKDUEL/4 0 2 101 1       (P0 -> P1, TCP uniquement)
+HELLO TANKDUEL/4 1 2 101 1       (P1 -> P0, TCP uniquement)
+ACTION 101 0 0 MOVE_RIGHT <hash_initial>
+ACK 101 0 <hash_apres_action>
+ACTION 101 1 1 FIRE_UP <hash_apres_action>
+ACK 101 1 <hash_suivant>
 ```
 
-## 3. Transport behaviour
+`turn 0` correspond a la premiere action de P0 ; `prev_hash` est le hash de
+l'etat initial ; l'ACK transporte le hash apres l'application. La ligne de
+journal de l'emetteur pour la meme action est :
+
+```text
+[send] P0, tour 0, MOVE_RIGHT | avant <hash_initial> -> apres <hash_apres_action>
+```
+
+## 3. Comportement des transports
 
 ### 3.1 TCP
 
-- Each peer binds its own `--port` (`SO_REUSEADDR`, `listen`).
-- To avoid two connections per pair without a leader, the peer with the
-  **lower id connects** to every higher id, and the peer with the **higher id
-  accepts** from every lower id. For `N` players this gives the complete graph
-  with `N(N-1)/2` connections and no duplicate.
-- The outgoing side sends `HELLO` immediately after `connect`; the accepting
-  side reads it, checks the id is one of its configured peers and not already
-  connected, checks `nplayers` and `game_id`, then sends its own `HELLO`. The
-  outgoing side also verifies the reply. A timeout (15 s connect/read, 20 s
-  accept) or mismatch aborts startup with an error.
-- After setup, messages are newline-framed on each connection. Receive buffers
-  are per peer; a partial line is kept until `\n` arrives. A short read, EOF, or
-  a line longer than the buffer limit is fatal.
-- Message delivery is not acknowledged by TCP at the application level: TCP
-  already retransmits. Application-level `ACK` messages are still used because
-  they confirm that the peer *applied* the action and agreed on the new hash.
+- Chaque pair associe son socket a son propre `--port`
+  (`SO_REUSEADDR`, `listen`).
+- Pour eviter deux connexions par paire sans choisir de chef, le pair au
+  **plus petit identifiant se connecte** a chaque identifiant superieur ; les
+  identifiants superieurs acceptent les connexions. Avec `N` joueurs, on
+  obtient le graphe complet de `N(N-1)/2` connexions, sans doublon.
+- Le cote sortant envoie `HELLO` immediatement apres `connect`. Le cote qui
+  accepte le lit, verifie que l'identifiant est configure et pas deja connecte,
+  puis verifie `nplayers`, `game_id` et `map_id` avant de repondre avec son
+  propre `HELLO`. Le cote sortant verifie egalement la reponse. Un delai
+  depasse (15 s pour connexion/lecture, 20 s pour acceptation) ou une
+  incoherence arrete le demarrage avec une erreur.
+- Apres l'initialisation, les messages sont delimites par des retours a la
+  ligne sur chaque connexion. Les tampons de reception sont propres a chaque
+  pair ; une ligne partielle est conservee jusqu'a l'arrivee de `\n`. Une
+  lecture courte, un EOF ou une ligne trop longue est fatal.
+- TCP ne requiert pas d'accuse de reception applicatif pour la livraison, car
+  il retransmet deja les donnees. Les messages `ACK` applicatifs restent
+  necessaires pour confirmer que le pair a **applique** l'action et accepte
+  le nouveau hash.
 
 ### 3.2 UDP
 
-- Each peer binds one UDP socket to its `--port` and may send to every peer.
-- A datagram contains exactly one message line. An empty or oversized datagram,
-  or one from an address/port that is not in the configured `--peer` list, is
-  ignored (unknown sources are not answered).
-- Sender identification is the configured peer whose `(IP, port)` equals the
-  datagram source. That source id is used for all checks, so a datagram cannot
-  claim another player through the `player` field.
-- UDP provides no delivery, ordering, or duplicate suppression. The application
-  supplies them:
-  - the active peer sends `ACTION` to every non-acknowledged peer immediately,
-    then **retransmits every 300 ms** to peers that have not ACKed;
-  - the whole wait has a **30 s** deadline (`ACK_TIMEOUT_MS`);
-  - each receiver keeps the last applied action (`turn`, `sender`, `action`,
-    `prev_hash`, `post_hash`). If an identical copy arrives because the ACK was
-    lost, the receiver does not apply it again; it re-sends
-    `ACK <game> <turn> <post_hash>` if the cached post-hash still equals the
-    current hash;
-  - an old or altered message that is not an exact duplicate is rejected as
-    `wrong_sequence`;
-  - if the cached post-hash no longer matches the current state, the duplicate
-    is rejected with `wrong_sequence` instead of confirming a stale hash.
+- Chaque pair lie une socket UDP a son `--port` et peut envoyer des messages a
+  chaque autre pair.
+- Un datagramme contient exactement une ligne de message. Un datagramme vide
+  ou trop long, ou provenant d'une adresse/port absent de la liste `--peer`,
+  est ignore (les sources inconnues ne recoivent pas de reponse).
+- L'emetteur est identifie grace au pair configure dont le couple
+  (IP, port) correspond a la source du datagramme. Cet identifiant sert a
+  toutes les verifications : le champ `player` ne peut pas revendiquer un autre
+  joueur.
+- UDP ne garantit ni livraison, ni ordre, ni suppression des doublons ;
+  l'application s'en charge :
+  - le pair actif envoie immediatement `ACTION` a chaque pair qui ne l'a pas
+    encore acquitte, puis **reemet le message toutes les 300 ms** ;
+  - l'attente complete est limitee a **30 s** (`ACK_TIMEOUT_MS`) ;
+  - chaque recepteur memorise la derniere action appliquee
+    (`turn`, `sender`, `action`, `prev_hash`, `post_hash`). Si une copie
+    identique arrive parce que l'ACK a ete perdu, il ne l'applique pas une
+    seconde fois ; il renvoie `ACK <game> <turn> <post_hash>` si le hash
+    memorise correspond toujours a l'etat courant ;
+  - un ancien message ou un message altere qui n'est pas un doublon exact est
+    refuse avec `wrong_sequence` ;
+  - si le hash memorise ne correspond plus a l'etat courant, le doublon est
+    refuse avec `wrong_sequence` au lieu de confirmer un hash perime.
 
-TCP mode also stores the last applied action, but duplicates are not expected
-on a reliable stream.
+Le mode TCP conserve egalement la derniere action appliquee, meme si un flux
+fiable ne devrait pas produire de doublon.
 
-### 3.3 Map agreement
+### 3.3 Accord sur la carte
 
-All players launch with the same `--map` choice. TCP validates `map_id` as part
-of the `HELLO` handshake and refuses a mismatched map before play begins. UDP
-has no connection handshake; its first `ACTION` carries the initial-state
-hash, so a map mismatch is rejected as `hash_mismatch` before either replica
-continues. Random maps are deterministic from `game_id`, not independently
-random on each peer.
+Tous les joueurs lancent le programme avec le meme choix `--map`. En TCP,
+`map_id` est verifie dans la negociation `HELLO` et toute carte differente est
+refusee avant le debut de la partie. En UDP, il n'y a pas de negociation de
+connexion ; le hash d'etat initial transmis avec la premiere `ACTION` revele
+une difference de carte, qui est refusee avec `hash_mismatch`. La carte
+aleatoire est determinee par `game_id` et n'est pas tiree independamment sur
+chaque pair.
 
-### 3.4 Read-only spectator feed
+### 3.4 Flux des spectateurs en lecture seule
 
-An optional `--spectator-port` opens a separate TCP listener on one player's
-process. A viewer runs `--spectate HOST:PORT`. Each `STATE` line contains the
-game/map IDs, turn metadata, state hash, and fixed-position tank records
-(`x y direction hp alive` for each of four slots). The board is reconstructed
-from `map_id`; the viewer recomputes and checks the hash before rendering.
+L'option `--spectator-port` ouvre un serveur TCP distinct dans le processus
+d'un joueur. Un observateur lance `--spectate HOST:PORT`. Chaque ligne `STATE`
+contient les identifiants de partie et de carte, les metadonnees de tour, le
+hash d'etat et les enregistrements fixes des chars et drapeaux
+(`tank_x tank_y hp tank_alive flag_x flag_y flag_alive` pour chacun des quatre
+emplacements). Le plateau est reconstruit a partir de `map_id` ; l'observateur
+recalcule le hash et le verifie avant d'afficher l'etat.
 
-The host sends an initial snapshot and a new snapshot after each applied action.
-Observers never send `ACTION`, `ACK`, or `REJECT`, and do not count toward the
-2–4 player limit or ACK quorum. This feed is TCP even when the match uses UDP;
-it is a passive display channel, not a game authority. Like the game protocol,
-it is unauthenticated and should only be exposed on a trusted network.
+L'hote envoie un snapshot initial puis un nouveau snapshot apres chaque action
+appliquee. Les observateurs n'envoient jamais `ACTION`, `ACK` ou `REJECT` et ne
+comptent pas dans la limite de 2 a 4 joueurs ni dans le quorum d'ACK. Ce flux
+utilise TCP meme quand la partie utilise UDP ; il s'agit d'un canal d'affichage
+passif, pas d'une autorite de jeu. Comme le protocole de jeu, il n'est pas
+authentifie et ne doit etre expose que sur un reseau de confiance.
 
-## 4. Turn state machine
+## 4. Machine a etats des tours
 
-All peers start from `game_init_map(nplayers, game_id, map_id)`: `turn = 0`,
-`current = 0`, the selected deterministic board, and fixed spawn positions.
-Player 0 acts first. There is no separate start message: the configuration
-and deterministic initial state are enough.
+Tous les pairs demarrent avec `game_init_map(nplayers, game_id, map_id)` :
+`turn = 0`, `current = 0`, plateau deterministe selectionne et positions de
+depart fixes. P0 joue en premier. Aucun message de demarrage distinct n'est
+necessaire : la configuration et l'etat initial deterministe suffisent.
 
 ```text
-                 +---------------------------+
-                 |       WAIT_REMOTE         |
-                 |  (not my turn: poll line) |
-                 +-------------+-------------+
-                               | ACTION for current turn, valid
-                               v
-                      apply, send ACK, render
-                               |
-              +----------------+-----------------+
-              |                                  |
-              | current is me                    | current is other
-              v                                  v
-       +-------------+                    +-------------+
-       | LOCAL_INPUT |                    | WAIT_REMOTE |
-       | read command|                    +-------------+
-       +------+------+
-              | legal action
+                 +-----------------------------+
+                 |       ATTENTE_DISTANTE      |
+                 | (pas mon tour : lire reseau)|
+                 +--------------+--------------+
+                                | ACTION valide pour le tour courant
+                                v
+                       appliquer, envoyer ACK, afficher
+                                |
+              +-----------------+------------------+
+              |                                    |
+              | c'est mon tour                     | c'est le tour d'un autre
+              v                                    v
+       +--------------+                    +-----------------------------+
+       | SAISIE_LOCALE|                    |       ATTENTE_DISTANTE      |
+       | lire commande|                    +-----------------------------+
+       +------+-------+
+              | action legale
               v
-       apply locally, broadcast ACTION
-       +-------------------------------+
-       | WAIT_ACKS (30 s deadline)     |
-       | UDP: retry every 300 ms       |
-       +---------------+---------------+
-                       | ACK from every peer, same post-hash
-                       v
-               [state] log, render
-                       |
-                       v
-           next player: me -> LOCAL_INPUT
-                        other -> WAIT_REMOTE
+       appliquer localement, diffuser ACTION
+       +---------------------------------+
+       | ATTENTE_ACK (delai de 30 s)     |
+       | UDP : nouvel essai toutes 300 ms|
+       +----------------+----------------+
+                        | ACK de tous, meme hash final
+                        v
+                 journaliser l'etat, afficher
+                        |
+                        v
+          joueur suivant : moi -> SAISIE_LOCALE
+                            autre -> ATTENTE_DISTANTE
 ```
 
-Rules for the two waiting states:
+Regles des deux etats d'attente :
 
-- **WAIT_REMOTE** (`wait_for_remote_turn`): accepts an `ACTION` only from the
-  player whose turn it is. After applying one action it returns to the main
-  loop, which re-evaluates `game.current`: the peer either reads its own
-  command or keeps waiting. This return matters when the applied action makes
-  it this peer's turn.
-- **WAIT_ACKS** (`wait_for_acks`): the local action has already been applied
-  and broadcast. Only `ACK`/`REJECT`/`BYE` for this exchange are meaningful.
-  Any `ACTION` that arrives now is answered with `REJECT`
-  (`not_your_turn`, or `wrong_sequence`/`game_over` as appropriate) and is not
-  applied, so the next player cannot advance the state before the active
-  peer's ACKs are complete. Stale `ACK`/`REJECT` for another turn are ignored.
-- An ACK is counted only once per peer, and only for the current `game_id` and
-  `turn`. An ACK with a different `post_hash` immediately produces
-  `[DIVERGENCE]` and ends the game.
-- A `REJECT` for the current exchange ends the game with an error: honest peers
-  must not continue past a disagreement.
-- `BYE`, EOF, a socket error, or the 30 s timeout ends the game with a local
-  error and an exit status of 1.
+- **ATTENTE_DISTANTE** (`wait_for_remote_turn`) : accepte une `ACTION`
+  uniquement du joueur dont c'est le tour. Apres l'application de l'action, la
+  fonction revient a la boucle principale, qui reevalue `game.current` : le
+  pair saisit sa propre commande ou continue d'attendre. Ce retour est
+  important si l'action appliquee fait passer le tour a ce pair.
+- **ATTENTE_ACK** (`wait_for_acks`) : l'action locale est deja appliquee et
+  diffusee. Seuls les messages `ACK`, `REJECT` ou `BYE` associes a cet echange
+  sont pertinents. Toute `ACTION` recue est refusee (`not_your_turn`,
+  `wrong_sequence` ou `game_over`, selon le cas) et n'est pas appliquee ; le
+  joueur suivant ne peut donc pas modifier l'etat avant la fin des ACK du pair
+  actif. Les `ACK`/`REJECT` perimes d'un autre tour sont ignores.
+- Un ACK n'est compte qu'une fois par pair, et uniquement pour le `game_id` et
+  le `turn` en cours. Si son `post_hash` differe, `[DIVERGENCE]` est signale et
+  la partie s'arrete.
+- Un `REJECT` pour l'echange courant arrete la partie avec une erreur : des
+  pairs honnetes ne doivent pas continuer apres un desaccord.
+- `BYE`, EOF, une erreur de socket ou le delai de 30 s arrete la partie avec
+  une erreur locale et le code de sortie 1.
 
-## 5. Validation order on an incoming ACTION
+## 5. Ordre de verification d'une `ACTION` recue
 
-`process_incoming_action` checks in this order and stops at the first failure:
+`process_incoming_action` execute ces verifications dans l'ordre et s'arrete a
+la premiere erreur :
 
-1. **Game id** — an action for another game is dropped silently (no REJECT).
-2. **Sender identity** — `player` must equal the sender id derived from the
-   TCP connection or the UDP source address. Otherwise `REJECT
-   sender_mismatch`; this is logged as `[security]`.
-3. **Duplicate cache** — if `turn`, `sender`, `action`, and `prev_hash` all
-   equal the last applied action:
-   - if the game is exactly one action ahead and the current hash equals the
-     cached `post_hash`, re-send the ACK and return (this is a lost-ACK retry);
-   - otherwise `REJECT wrong_sequence`.
-4. **Game over** — no action is accepted after `finished = 1`;
-   `REJECT game_over`.
-5. **Sequence** — `turn` must equal the local `game.turn`; otherwise `REJECT
-   wrong_sequence` (logged with the expected value).
-6. **Previous hash** — `prev_hash` must equal the local current hash. Otherwise
-   this peer sends `REJECT hash_mismatch`, logs `[DIVERGENCE] with both
-   values, and terminates with an error.
-7. **Deterministic rules** (`game_validate`): not over, sequence matches,
-   player id in range, `player == current`, tank alive, action in range, and
-   for `MOVE` the destination is neither a wall nor occupied by a living tank.
-   Failure produces `REJECT <reason>` and no state change. (The local active
-   peer also runs this check before broadcasting, so an honest sender never
-   emits an illegal action.)
-8. **Apply and acknowledge** — `game_apply` advances the state, the peer saves
-   the last-applied record, computes `post_hash = game_hash(game)`, sends
-   `ACK <game> <turn> <post_hash>` to the sender, logs the action and state,
-   and redraws the board.
+1. **Identifiant de partie** — une action pour une autre partie est ignoree
+   silencieusement (pas de `REJECT`).
+2. **Identite de l'emetteur** — `player` doit correspondre a l'emetteur deduit
+   de la connexion TCP ou de l'adresse UDP. Sinon : `REJECT sender_mismatch`,
+   avec journalisation `[security]`.
+3. **Cache de doublons** — si `turn`, `sender`, `action` et `prev_hash`
+   correspondent a la derniere action appliquee :
+   - si la partie a exactement une action d'avance et que le hash courant
+     correspond au `post_hash` memorise, renvoyer l'ACK et terminer le
+     traitement (nouvel essai apres perte de l'ACK) ;
+   - sinon, envoyer `REJECT wrong_sequence`.
+4. **Fin de partie** — aucune action n'est acceptee apres `finished = 1` ;
+   envoyer `REJECT game_over`.
+5. **Sequence** — `turn` doit correspondre a `game.turn` local ; sinon,
+   envoyer `REJECT wrong_sequence` (le journal indique la valeur attendue).
+6. **Hash precedent** — `prev_hash` doit correspondre au hash local courant.
+   Sinon, envoyer `REJECT hash_mismatch`, journaliser `[DIVERGENCE]` avec les
+   deux valeurs et arreter la partie avec une erreur.
+7. **Regles deterministes** (`game_validate`) : partie non terminee, sequence
+   correcte, identifiant de joueur valide, bon joueur, char vivant, action
+   valide et, pour un deplacement, destination hors des murs. Une case occupee
+   par un char provoque une collision : le char reste en place et le tour est
+   consomme. Les tirs suivent leur direction et s'arretent a la premiere cible
+   ou au premier mur. Un drapeau adverse touche est detruit et son proprietaire
+   est elimine.
+   En cas d'echec : envoyer `REJECT <raison>` sans modifier l'etat. (Le pair
+   actif local verifie aussi les regles avant la diffusion et un emetteur
+   honnete n'envoie donc pas d'action illegale.)
+8. **Application et accuse** — `game_apply` fait avancer l'etat, le pair
+   memorise l'action appliquee, calcule `post_hash = game_hash(game)`, envoie
+   `ACK <game> <turn> <post_hash>` a l'emetteur, journalise l'action et l'etat,
+   puis redessine le plateau.
 
-The active peer performs the same local rule check before applying its own
-action. It trusts its own state, then requires every peer's ACK to contain the
-same `post_hash`.
+Le pair actif effectue les memes verifications avant d'appliquer sa propre
+action. Il fait confiance a son etat local et exige que le `post_hash` de
+chaque ACK corresponde au sien.
 
-## 6. Game state, hashing, and divergence detection
+## 6. Etat du jeu, hash et detection des divergences
 
-`GameState` contains the player count, game id, selected map id, `turn`, `current`, `finished`,
-`winner`, one `Tank` record per slot (x, y, direction, hp, alive), and the
-11 × 11 board. The rules in `src/game.c` are pure and deterministic: the same
-state and action always give the same next state on every peer.
+`GameState` contient le nombre de joueurs, l'identifiant de partie,
+l'identifiant de carte selectionnee, `turn`, `current`, `finished`, `winner`,
+un enregistrement `Tank` par emplacement (x, y, PV, vivant), un enregistrement
+`Flag` par emplacement (x, y de base, vivant) et le plateau de 11 × 11. Les
+regles de `src/game.c` sont pures et deterministes : un meme etat et une meme
+action produisent le meme etat suivant sur chaque pair.
 
-`game_hash` is a 64-bit FNV-1a-style hash (offset basis
-`1469598103934665603`, prime `1099511628211`) over a fixed byte stream:
+`game_hash` calcule un hash 64 bits de style FNV-1a (base
+`1469598103934665603`, nombre premier `1099511628211`) sur un flux d'octets
+determine :
 
-1. the tag `0x54414e4b` (`"TANK"`), `nplayers`, `game_id`, `turn`, `current`,
-   `finished`, `winner + 1`;
-2. for all four tank slots (including unused slots): `x + 1`, `y + 1`, `dir`,
-   `hp`, `alive`;
-3. every board cell in row-major order.
+1. l'etiquette `0x54414e4b` (`"TANK"`), `nplayers`, `game_id`, `turn`,
+   `current`, `finished`, `winner + 1` ;
+2. pour les quatre emplacements de char (y compris les emplacements inutilises) :
+   `x + 1`, `y + 1`, PV, vivant, puis `x + 1`, `y + 1`, vivant pour le drapeau ;
+3. chaque case du plateau, dans l'ordre des lignes.
 
-The numeric `map_id` is negotiated in TCP `HELLO`; the resulting board cells
-are included in the state hash. For UDP, the first action's `prev_hash`
-therefore detects a different map before that action can be applied.
+L'identifiant numerique `map_id` est negocie dans le `HELLO` TCP ; les cases du
+plateau resultant sont incluses dans le hash d'etat. En UDP, le `prev_hash` de
+la premiere action detecte donc une carte differente avant son application.
 
-Multi-byte fields are fed most-significant byte first. The result is printed
-as 16 lowercase hex digits. It is a consistency checksum, **not** a
-cryptographic hash: it detects accidental or implementation divergence, and it
-lets a passive/active attacker verify a guessed state, but it gives no
-authenticity.
+Les champs de plusieurs octets sont ajoutes du plus significatif au moins
+significatif. Le resultat s'affiche sous forme de 16 chiffres hexadecimaux
+minuscules. Ce hash est une somme de controle de coherence, **pas un hash
+cryptographique** : il detecte les divergences accidentelles ou d'implementation
+et permet a un attaquant passif ou actif de verifier un etat devine, mais ne
+garantit pas l'authenticite.
 
-How divergence becomes visible:
+Detection des divergences :
 
-- **Receiver side:** an action whose `prev_hash` differs from the receiver's
-  current hash triggers `[DIVERGENCE]` and `REJECT hash_mismatch`. A rule
-  violation triggers `REJECT <reason>`.
-- **Sender side:** after broadcasting, the active peer compares each ACK's
-  `post_hash` with its own. A different value triggers `[DIVERGENCE]`; a
-  `REJECT` from any peer stops the game. The sender never ignores a
-  disagreement and never accepts a partial set of ACKs.
-- **Duplicate/replay:** an exact retry is re-ACKed only while the cached state
-  still matches; stale turns and altered retries are rejected, so a replayed
-  packet cannot move twice or erase a later state.
-- **Stopping:** on any of these errors the peer prints the local state hash,
-  exits with status 1, and does not send further actions. Other peers learn of
-  the problem through the REJECT, a missing ACK/timeout, or a closed
-  connection. The software does not attempt rollback or resynchronisation;
-  that is outside the brief and would need a separate agreement protocol.
+- **Cote recepteur :** un `prev_hash` different du hash courant declenche
+  `[DIVERGENCE]` et `REJECT hash_mismatch`. Une regle non respectee declenche
+  `REJECT <raison>`.
+- **Cote emetteur :** apres la diffusion, le pair actif compare le `post_hash`
+  de chaque ACK au sien. Une difference declenche `[DIVERGENCE]` ; un `REJECT`
+  recu arrete la partie. L'emetteur ne masque jamais un desaccord et n'accepte
+  jamais un ensemble partiel d'ACK.
+- **Doublons/rejeu :** un nouvel essai exactement identique n'est acquitte a
+  nouveau que si l'etat memorise correspond toujours. Les anciens tours et les
+  essais modifies sont refuses ; un paquet rejoue ne peut donc pas deplacer un
+  char deux fois ou effacer un etat ulterieur.
+- **Arret :** en cas d'erreur, le pair affiche le hash local, se termine avec
+  le code 1 et n'envoie plus d'action. Les autres pairs apprennent le probleme
+  grace au `REJECT`, a l'absence d'ACK (ou au delai depasse) ou a la fermeture
+  de la connexion. Le logiciel ne tente ni annulation ni resynchronisation ;
+  cela sortirait du sujet et necessiterait un protocole d'accord distinct.
 
-## 7. Message-size and parsing safety
+## 7. Taille des messages et securite de l'analyse
 
-- All lines are built with bounded `snprintf`-style formatting into a 512-byte
-  buffer and rejected if truncated.
-- TCP input is accumulated per connection with a bounded buffer; an incomplete
-  line larger than the limit is a fatal protocol error.
-- UDP input is read into a 2048-byte buffer; datagrams that are not exactly
-  one valid bounded line are ignored.
-- IDs, sizes, and counts parsed from text are range-checked before use.
-- `SIGPIPE` is ignored so a closed TCP peer produces an error return rather
-  than killing the process silently.
+- Les lignes sont construites avec un formatage borne de type `snprintf` dans
+  un tampon de 512 octets ; toute troncature est refusee.
+- Les donnees TCP sont accumulees dans un tampon borne par connexion ; une
+  ligne incomplete depassant la limite est une erreur fatale de protocole.
+- Les donnees UDP sont lues dans un tampon de 2048 octets ; les datagrammes qui
+  ne contiennent pas exactement une ligne valide et de taille autorisee sont
+  ignores.
+- Les identifiants, tailles et nombres analyses sont verifies avant utilisation.
+- `SIGPIPE` est ignore afin que la fermeture d'un pair TCP renvoie une erreur au
+  lieu d'arreter le processus silencieusement.
 
-## 8. Security limitations
+## 8. Limites de securite
 
-The protocol is intentionally unauthenticated. Consequences, covered as lab
-scenarios in `docs/RAPPORT.md`:
+Le protocole n'integre volontairement aucune authentification. Consequences
+presentees comme scenarios de laboratoire dans `docs/RAPPORT.md` :
 
-| Property | Current behaviour | Risk |
+| Propriete | Comportement actuel | Risque |
 |---|---|---|
-| Confidentiality | plaintext ASCII on the wire | anyone on the path reads all moves and can rebuild the board |
-| Sender authentication | TCP connection mapping or UDP source address/port | spoofing or on-path injection can impersonate the active player |
-| Message integrity | only a non-keyed checksum of state in `prev_hash`; no MAC | an attacker who knows the state can forge a self-consistent action |
-| Replay protection | turn number + previous-hash chain + last-action cache | stops simple replays of old packets, but does not stop a fresh forged action for the current turn |
-| Availability | any disconnect, REJECT, timeout, or bad packet stops the game | trivial denial of service |
-| Key management | none | any fix based on HMAC/signatures needs a pre-shared key or public keys |
+| Confidentialite | ASCII en clair sur le reseau | toute personne situee sur le chemin peut lire les actions et reconstruire le plateau |
+| Authentification de l'emetteur | correspondance de connexion TCP ou adresse/port source UDP | usurpation ou injection sur le chemin pouvant imiter le joueur actif |
+| Integrite des messages | somme de controle non cle dans `prev_hash`, sans MAC | un attaquant connaissant l'etat peut forger une action coherente |
+| Protection contre le rejeu | numero de tour, chaine de hash precedent et cache de la derniere action | empeche les rejeux simples, mais pas une nouvelle action forgee pour le tour courant |
+| Disponibilite | deconnexion, `REJECT`, expiration du delai ou paquet incorrect arretent la partie | deni de service facile |
+| Gestion des cles | aucune | une solution par HMAC/signatures exige une cle prepartagee ou des cles publiques |
 
-Practical mitigations for a production version: authenticate every message
-with HMAC-SHA256 using a pre-shared key (or sign actions with per-player keys),
-derive session keys with a nonce-based handshake, use TLS for TCP and DTLS for
-UDP (or a Noise-style protocol), include the full previous message hash or a
-per-turn nonce in the authenticated data, and define a leaderless recovery
-rule for disconnects. Even with those, a fully peer-to-peer game without a
-trusted setup still needs a decision on who owns player identities.
+Pour une version de production, on pourrait authentifier chaque message avec
+HMAC-SHA256 et une cle prepartagee (ou signer les actions avec des cles par
+joueur), deriver des cles de session a partir d'un nonce negocie, utiliser TLS
+en TCP et DTLS en UDP (ou un protocole de type Noise), inclure le hash complet
+du message precedent ou un nonce par tour dans les donnees authentifiees, et
+definir une regle decentralisee de reprise apres deconnexion. Meme avec ces
+mesures, un jeu entierement pair a pair sans configuration de confiance doit
+encore definir a qui appartiennent les identites des joueurs.

@@ -43,7 +43,7 @@ typedef struct {
     char host[PEER_HOST_MAX];
     int port;
     struct sockaddr_in addr;
-    int fd;                 /* TCP only */
+    int fd;                 /* TCP uniquement */
     int connected;
     char rx[TCP_RX_CAP];
     size_t rx_len;
@@ -51,8 +51,8 @@ typedef struct {
 
 typedef struct {
     NetConfig cfg;
-    int listen_fd;          /* TCP only */
-    int udp_fd;             /* UDP only */
+    int listen_fd;          /* TCP uniquement */
+    int udp_fd;             /* UDP uniquement */
     Peer peers[MAX_PEERS];
     int peer_count;
 } Net;
@@ -61,22 +61,23 @@ int net_parse_peer(const char *text, int *id_out, char *host_out,
                    size_t host_cap, int *port_out);
 
 /*
- * Binds the local socket and, for TCP, connects / accepts and completes the
- * HELLO handshake with every peer. Returns 0 on success, -1 on error.
+ * Lie la socket locale et, en TCP, se connecte aux pairs ou accepte leurs
+ * connexions puis termine la negociation HELLO. Renvoie 0 si tout reussit,
+ * -1 en cas d'erreur.
  */
 int net_setup(Net *net, const NetConfig *cfg, char *err, size_t err_cap);
 void net_close(Net *net);
 
-/* Sends one complete protocol line to a peer. Returns 0 on success. */
+/* Envoie une ligne complete du protocole a un pair. Renvoie 0 si tout reussit. */
 int net_send_line(Net *net, int peer_id, const char *line);
 
-/* Sends one line to every peer. TCP failures are fatal (-1). */
+/* Envoie une ligne a chaque pair. Une erreur TCP est fatale (-1). */
 int net_broadcast(Net *net, const char *line);
 
 /*
- * Waits up to timeout_ms for one protocol line.
- * Returns 1 when a line was stored in buf, 0 on timeout, -1 on socket error
- * or disconnection.
+ * Attend une ligne du protocole pendant au plus timeout_ms.
+ * Renvoie 1 si une ligne a ete ecrite dans buf, 0 si le delai expire,
+ * -1 en cas d'erreur de socket ou de deconnexion.
  */
 int net_poll_line(Net *net, char *buf, size_t cap, int *from_peer,
                   int timeout_ms);

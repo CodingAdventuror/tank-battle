@@ -43,7 +43,7 @@ int proto_format_action(char *buf, size_t cap, uint32_t game_id, uint32_t turn,
 {
     int n;
 
-    if (action < ACT_ROT_L || action > ACT_FIRE) {
+    if (action < ACT_MOVE_N || action > ACT_FIRE_W) {
         return -1;
     }
     n = snprintf(buf, cap, "ACTION %" PRIu32 " %" PRIu32 " %d %s %016" PRIx64 "\n",
@@ -97,8 +97,10 @@ int proto_format_state(char *buf, size_t cap, const GameState *game)
     used = (size_t)n;
     for (i = 0; i < MAX_PLAYERS; i++) {
         const Tank *tank = &game->tanks[i];
-        n = snprintf(buf + used, cap - used, " %d %d %d %d %d",
-                     tank->x, tank->y, (int)tank->dir, tank->hp, tank->alive);
+        const Flag *flag = &game->flags[i];
+        n = snprintf(buf + used, cap - used, " %d %d %d %d %d %d %d",
+                     tank->x, tank->y, tank->hp, tank->alive,
+                     flag->x, flag->y, flag->alive);
         if (n < 0 || (size_t)n >= cap - used) {
             return -1;
         }
@@ -222,7 +224,7 @@ int proto_parse(const char *line, Message *out)
     }
 
     if (strncmp(clean, "STATE ", 6) == 0) {
-        char *tokens[9 + MAX_PLAYERS * 5];
+        char *tokens[9 + MAX_PLAYERS * 7];
         char *save = NULL;
         char *token;
         size_t count = 0;
@@ -256,21 +258,24 @@ int proto_parse(const char *line, Message *out)
         out->turn = turn;
         for (i = 0; i < MAX_PLAYERS; i++) {
             Tank *tank = &out->tanks[i];
-            size_t base = 9 + i * 5;
-            int direction;
+            Flag *flag = &out->flags[i];
+            size_t base = 9 + i * 7;
             if (parse_int_token(tokens[base], -1, BOARD_W - 1,
                                 &tank->x) != 0 ||
                 parse_int_token(tokens[base + 1], -1, BOARD_H - 1,
                                 &tank->y) != 0 ||
-                parse_int_token(tokens[base + 2], DIR_N, DIR_W,
-                                &direction) != 0 ||
-                parse_int_token(tokens[base + 3], 0, TANK_HP,
+                parse_int_token(tokens[base + 2], 0, TANK_HP,
                                 &tank->hp) != 0 ||
-                parse_int_token(tokens[base + 4], 0, 1,
-                                &tank->alive) != 0) {
+                parse_int_token(tokens[base + 3], 0, 1,
+                                &tank->alive) != 0 ||
+                parse_int_token(tokens[base + 4], -1, BOARD_W - 1,
+                                &flag->x) != 0 ||
+                parse_int_token(tokens[base + 5], -1, BOARD_H - 1,
+                                &flag->y) != 0 ||
+                parse_int_token(tokens[base + 6], 0, 1,
+                                &flag->alive) != 0) {
                 return -1;
             }
-            tank->dir = (Direction)direction;
         }
         if (out->current >= out->nplayers ||
             (!out->finished && out->winner != -1) ||

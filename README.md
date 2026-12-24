@@ -1,31 +1,32 @@
 # Tank Duel P2P
 
-A turn-based 2D tank battle for Linux, written in C11, with **no central server**.
-Every peer keeps the full game state locally, broadcasts its action when it is
-that peer's turn, and verifies every action it receives before applying it.
+Jeu de combat de chars 2D au tour par tour pour Linux, ecrit en C11, **sans
+serveur central**. Chaque pair conserve localement l'etat complet de la partie,
+diffuse son action lorsque c'est son tour et verifie chaque action recue avant
+de l'appliquer.
 
-The same program supports:
+Le programme prend en charge :
 
-- **TCP** and **UDP** transports;
-- **2 to 4 players** (free-for-all, last tank alive wins);
-- a color ncurses HUD with a larger coordinate-labelled 2D arena, turn/status
-  panels, health bars, and battle log (plus a plain ASCII fallback);
-- three designed maps and a seeded random arena;
-- read-only spectators over a separate TCP state feed;
-- automatic unit tests and local multi-process integration tests.
+- les transports **TCP** et **UDP** ;
+- **2 a 4 joueurs** (chacun pour soi ; la destruction du drapeau elimine son proprietaire) ;
+- une interface ncurses en couleurs avec arene 2D et coordonnees, tours, barres
+  de vie, drapeaux de base et journal de combat (plus une interface ASCII simple) ;
+- trois cartes concues a la main et une arene aleatoire deterministe ;
+- des spectateurs en lecture seule via un flux TCP separe ;
+- des tests unitaires et des tests d'integration multi-processus.
 
-This project was built for the *Projet Réseaux 2026–2027 — Jeu en réseau pair à
-pair* brief. The French report is in [`docs/RAPPORT.md`](docs/RAPPORT.md).
+Ce projet repond au sujet *Projet Reseaux 2026–2027 — Jeu en reseau pair a
+pair*. Le rapport en francais se trouve dans [`docs/RAPPORT.md`](docs/RAPPORT.md).
 
-> **Academic note:** two binômes may not choose the same game. Confirm “Tank
-> battle” on the shared spreadsheet linked in the brief before submitting.
+> **Rappel pour le projet :** deux binomes ne peuvent pas choisir le meme jeu.
+> Confirmez « Tank battle » dans le tableur partage indique dans l'enonce.
 
-## Quick start
+## Demarrage rapide
 
-Requirements: Linux/WSL, a C11 compiler (`gcc` or `cc`), `make`,
-`libncurses-dev`, and Python 3 for the integration tests.
+Prerequis : Linux/WSL, un compilateur C11 (`gcc` ou `cc`), `make`,
+`libncurses-dev` et Python 3 pour les tests d'integration.
 
-On Ubuntu/WSL:
+Sous Ubuntu/WSL :
 
 ```bash
 sudo apt update
@@ -33,71 +34,74 @@ sudo apt install -y build-essential libncurses-dev python3
 ```
 
 ```bash
-make                 # builds ./tank_battle
-make test            # unit checks for rules, maps, hashing, and protocol
-make integration     # real TCP/UDP players, maps, and spectator feed
-make check           # unit + integration
+make                 # compile ./tank_battle
+make test            # tests unitaires : regles, cartes, hash et protocole
+make integration     # vrais pairs TCP/UDP, cartes et flux spectateur
+make check           # tests unitaires et tests d'integration
 ```
 
-### Two players on one machine (TCP)
+### Deux joueurs sur la meme machine (TCP)
 
-Open two terminals in the repository root.
+Ouvrez deux terminaux a la racine du depot.
 
 ```bash
-# Terminal 1 — peer 0
+# Terminal 1 — pair 0
 ./tank_battle --proto tcp --id 0 --players 2 --game 101 --port 5000 \
               --map crossroads --peer 1=127.0.0.1:5001
 
-# Terminal 2 — peer 1
+# Terminal 2 — pair 1
 ./tank_battle --proto tcp --id 1 --players 2 --game 101 --port 5001 \
               --map crossroads --peer 0=127.0.0.1:5000
 ```
 
-### Two players on one machine (UDP)
+### Deux joueurs sur la meme machine (UDP)
 
 ```bash
-# Terminal 1 — peer 0
+# Terminal 1 — pair 0
 ./tank_battle --proto udp --id 0 --players 2 --game 101 --port 6000 \
               --map random --peer 1=127.0.0.1:6001
 
-# Terminal 2 — peer 1
+# Terminal 2 — pair 1
 ./tank_battle --proto udp --id 1 --players 2 --game 101 --port 6001 \
               --map random --peer 0=127.0.0.1:6000
 ```
 
-### Maps
+### Cartes
 
-Pass the same `--map` value to every player:
+Indiquez la meme valeur `--map` sur tous les joueurs :
 
-| Option | Arena |
+| Option | Carte |
 |---|---|
-| `classic` | Original symmetric maze |
-| `crossroads` | Four lanes and a central choke point |
-| `fortress` | Open flanks with paired cover |
-| `random` | Symmetric obstacle layout generated from the shared `--game` ID |
+| `classic` | Labyrinthe symetrique classique |
+| `crossroads` | Quatre voies et un passage central |
+| `fortress` | Flancs ouverts et abris symetriques |
+| `random` | Obstacles symetriques generes a partir de l'identifiant `--game` partage |
 
-`classic` is the default. To generate another random layout, change `--game` on
-**all** peers while keeping `--map random`. TCP peers reject a mismatched map
-during HELLO; UDP peers detect it through the first action's state hash.
+La carte `classic` est utilisee par defaut. Pour generer une autre arene
+aleatoire, modifiez `--game` sur **tous** les pairs en conservant `--map random`.
+En TCP, un desaccord de carte est detecte pendant le message HELLO ; en UDP, il
+est detecte grace au hash d'etat de la premiere action.
 
-### Read-only spectators
+### Spectateurs en lecture seule
 
-One player can host a separate spectator feed. It does not add a player, take
-turns, or send ACKs. Start an observer and point it at the chosen host's
-spectator port; the observer retries the connection while the players start.
+Un joueur peut heberger un flux distinct pour les spectateurs. Celui-ci ne
+prend pas de place de joueur, ne joue aucun tour et n'envoie pas d'ACK. Lancez
+un observateur et indiquez-lui l'adresse du pair hote ; l'observateur reessaie
+de se connecter pendant le demarrage des joueurs.
 
 ```bash
-# Terminal 3 — observer; use the host's LAN address on another PC
+# Terminal 3 — observateur ; sur un autre PC, utilisez l'adresse LAN de l'hote
 ./tank_battle --spectate 127.0.0.1:5102
 
-# Add this to peer 0's usual launch command
+# Ajoutez ceci a la commande de lancement habituelle du pair 0
 --spectator-port 5102
 ```
 
-The feed uses read-only TCP state snapshots even when gameplay uses UDP. For a
-local showcase, run peer 0 with `--spectator-port 5102`, then the command above.
+Le flux utilise des snapshots d'etat TCP en lecture seule, meme si la partie
+utilise UDP. Pour une demonstration locale, lancez le pair 0 avec
+`--spectator-port 5102`, puis la commande d'observation ci-dessus.
 
-### Four players on one machine (TCP)
+### Quatre joueurs sur la meme machine (TCP)
 
 ```bash
 ./tank_battle --proto tcp --id 0 --players 4 --game 202 --port 7000 \
@@ -113,129 +117,143 @@ local showcase, run peer 0 with `--spectator-port 5102`, then the command above.
   --peer 0=127.0.0.1:7000 --peer 1=127.0.0.1:7001 --peer 2=127.0.0.1:7002
 ```
 
-### Across several machines
+### Jouer sur plusieurs machines
 
-Use the same commands, replacing `127.0.0.1` with the LAN IP of each machine and
-keeping the same port numbers. Every peer must:
+Utilisez les memes commandes en remplacant `127.0.0.1` par l'adresse IP LAN de
+chaque machine et en conservant les memes numeros de port. Chaque pair doit :
 
-1. use a unique `--id` in `0..N-1`;
-2. use the same `--players`, `--game`, and `--proto`;
-3. list **every other peer** once with `--peer ID=HOST:PORT`;
-4. have its own `--port` reachable through the firewall; open the optional
-   spectator port on its host as well.
+1. avoir un `--id` unique dans `0..N-1` ;
+2. utiliser les memes valeurs `--players`, `--game` et `--proto` ;
+3. indiquer **chaque autre pair** une fois avec `--peer ID=HOST:PORT` ;
+4. rendre son `--port` accessible a travers le pare-feu ; ouvrez aussi le port
+   spectateur facultatif sur la machine qui l'heberge.
 
-No peer is the server: lower ids open TCP connections to higher ids, and higher
-ids accept them. For UDP, every peer simply sends datagrams to the UDP ports
-given in `--peer`.
+Aucun pair n'est le serveur : en TCP, les petits identifiants se connectent aux
+plus grands, qui acceptent ces connexions. En UDP, chaque pair envoie
+directement des datagrammes aux ports indiques dans `--peer`.
 
-## Controls and rules
+## Commandes et regles
 
-With ncurses, press `W`/Up to move, `A`/Left or `D`/Right to rotate, `Space` to
-fire, and `Q` to quit. You can also type a full command and press Enter. With
-`--plain-ui`, use the commands below:
+Dans ncurses, utilisez les fleches ou `W`/`A`/`S`/`D` pour deplacer le char
+d'une case vers le haut, la gauche, le bas ou la droite. Appuyez sur `I`/`J`/
+`K`/`L` pour tirer vers le haut, la gauche, le bas ou la droite. Les actions
+sont au tour par tour : seul le joueur dont le tour est indique peut agir.
+Vous pouvez egalement saisir une commande puis appuyer sur Entree. En mode
+`--plain-ui`, tapez la commande puis validez avec Entree :
 
-| Key | Action | Effect |
+| Touche / commande | Action | Effet |
 |---|---|---|
-| `l` / `left` / `a` | `ROT_L` | rotate 90° counter-clockwise |
-| `r` / `right` / `d` | `ROT_R` | rotate 90° clockwise |
-| `m` / `move` / `w` | `MOVE` | move one cell forward; walls and tanks block |
-| `f` / `fire` | `FIRE` | hit the first tank in the firing line, 1 damage |
-| `s` / `state` | — | redraw the board |
-| `h` / `help` | — | show commands |
-| `q` / `quit` | `BYE` | leave the game |
+| `W` / `↑` ou `w` / `haut` / `move-up` | `MOVE_UP` | avancer d'une case vers le haut |
+| `D` / `→` ou `d` / `droite` / `move-right` | `MOVE_RIGHT` | avancer d'une case vers la droite |
+| `S` / `↓` ou `s` / `bas` / `move-down` | `MOVE_DOWN` | avancer d'une case vers le bas |
+| `A` / `←` ou `a` / `gauche` / `move-left` | `MOVE_LEFT` | avancer d'une case vers la gauche |
+| `I` / `J` / `K` / `L`, `tir-haut` / `tir-gauche` / `tir-bas` / `tir-droite`, ou `fire-up` / `fire-left` / `fire-down` / `fire-right` | `FIRE_UP/LEFT/DOWN/RIGHT` | tirer dans la direction correspondante |
+| `plateau` / `redraw` (`ncurses`) ou `etat` / `state` (mode texte) | — | redessiner le plateau |
+| `h` / `aide` / `help` | — | afficher les commandes |
+| `q` / `quitter` / `quit` | `BYE` | quitter la partie |
 
-- Board: 11×11 coordinate-labelled tiles, solid border, map-specific cover.
-- Tanks start with 2 HP at fixed corners: P0 `(1,1)`, P1 `(9,9)`, P2 `(9,1)`,
-  P3 `(1,9)`.
-- A shot travels cell by cell until it hits a wall/border or the first living
-  tank. The shot stops at that tank.
-- A tank that reaches 0 HP is eliminated and skipped in the turn order.
-- The last living tank wins. A game has at most 4 players; observers join
-  separately without changing the player count.
+- Plateau : 11 × 11 cases avec coordonnees, bordure solide et obstacles propres
+  a chaque carte.
+- Les chars commencent avec 2 PV dans des coins fixes : P0 `(1,1)`, P1 `(9,9)`,
+  P2 `(9,1)`, P3 `(1,9)`. Le drapeau de chaque joueur est place sur sa case de depart.
+- Un deplacement fait avancer d'une case. Les murs bloquent le deplacement.
+  Si un char tente d'entrer dans la case d'un autre, le contact est signale, le
+  char reste en place et son tour est consomme.
+- Un deplacement sur le drapeau adverse signale le contact, mais ne le capture
+  pas. Un tir parcourt sa direction jusqu'au premier drapeau, char vivant ou
+  mur. Un char touche perd 1 PV ; un drapeau adverse touche est detruit et son
+  proprietaire est elimine.
+- Les joueurs elimines sont ignores dans l'ordre des tours. La partie continue
+  jusqu'a ce qu'il ne reste qu'un joueur, qui gagne. Une partie accepte au
+  maximum 4 joueurs ; les observateurs sont connectes separement.
+- Apres la fin d'une partie, l'ecran ncurses reste affiche jusqu'a Entree ou `Q`.
 
-## Project layout
+## Organisation du projet
 
-| Path | Purpose |
+| Chemin | Role |
 |---|---|
-| `src/game.c`, `src/game.h` | deterministic rules, four map modes, state hash, board rendering |
-| `src/protocol.c`, `src/protocol.h` | line-based message formats and strict parser |
-| `src/net.c`, `src/net.h` | TCP topology/handshake and UDP datagram transport |
-| `src/spectator.c`, `src/spectator.h` | read-only TCP spectator snapshots |
-| `src/ui.c`, `src/ui.h` | ncurses HUD and plain-terminal input/logging |
-| `src/main.c` | command line, turn loop, validation, ACK handling, divergence checks |
-| `tests/test_game.c` | unit tests compiled by `make test` |
-| `tests/integration.py` | real multi-process TCP/UDP tests |
-| `docs/PROTOCOL.md` | protocol and consistency specification |
-| `docs/RAPPORT.md` | French report with real test data, capture procedure, and attack scenarios (add your names and screenshots) |
-| `Makefile` | automatic build/test targets |
-| `Readme.txt` | plain-text build and launch instructions required by the brief |
+| `src/game.c`, `src/game.h` | regles deterministes, quatre modes de carte, hash d'etat et rendu du plateau |
+| `src/protocol.c`, `src/protocol.h` | formats de messages en lignes et analyse stricte |
+| `src/net.c`, `src/net.h` | topologie et negociation TCP, transport de datagrammes UDP |
+| `src/spectator.c`, `src/spectator.h` | snapshots TCP en lecture seule pour les spectateurs |
+| `src/ui.c`, `src/ui.h` | interface ncurses et saisie/journal en terminal simple |
+| `src/main.c` | ligne de commande, tours, validation, ACK et detection de divergence |
+| `tests/test_game.c` | tests unitaires executes par `make test` |
+| `tests/integration.py` | tests TCP/UDP multi-processus reels |
+| `docs/PROTOCOL.md` | specification du protocole et de la coherence |
+| `docs/RAPPORT.md` | rapport en francais, resultats disponibles et emplacements des captures a produire |
+| `Makefile` | compilation et execution automatisees des tests |
+| `Readme.txt` | notice texte de compilation et de lancement demandee par l'enonce |
 
-## Protocol at a glance
+## Resume du protocole
 
-All messages are single ASCII lines ending in `\n` (maximum 512 bytes).
+Chaque message est une ligne ASCII terminee par `\n` (512 octets maximum).
 
 ```text
-HELLO TANKDUEL/2 <id> <nplayers> <game_id> <map_id>
-ACTION <game_id> <turn> <player> <ROT_L|ROT_R|MOVE|FIRE> <prev_hash_hex>
+HELLO TANKDUEL/4 <id> <nplayers> <game_id> <map_id>
+ACTION <game_id> <turn> <player> <MOVE_UP|MOVE_RIGHT|MOVE_DOWN|MOVE_LEFT|FIRE_UP|FIRE_RIGHT|FIRE_DOWN|FIRE_LEFT> <prev_hash_hex>
 ACK <game_id> <turn> <post_hash_hex>
 REJECT <game_id> <turn> <player> <reason>
 BYE <game_id>
-STATE <game_id> <map_id> <nplayers> <turn> <current> <finished> <winner> <hash> <tank snapshots...>
+STATE <game_id> <map_id> <nplayers> <turn> <current> <finished> <winner> <hash> <snapshots des chars et drapeaux...>
 ```
 
-Example from the automated two-player game:
+Exemple extrait d'une partie automatisee a deux joueurs :
 
 ```text
-ACTION 101 0 0 MOVE 870b3166982dc989
-ACK 101 0 755b12b3728bd870
+ACTION 101 0 0 MOVE_RIGHT <prev_hash_hex>
+ACK 101 0 <post_hash_hex>
 ```
 
-- `turn` is a 0-based sequence number: it is the number of actions already
-  applied.
-- `player` must equal the authenticated sender: the TCP connection id, or the
-  UDP source address/port mapped to a configured peer.
-- `prev_hash` must equal the receiver's current state hash before applying.
-- `ACK` carries the sender's new state hash; the active peer compares it with
-  its own. A mismatch is reported as `[DIVERGENCE]` and stops the game.
-- UDP retransmits every 300 ms until all peers ACK, and receivers cache the last
-  applied action so a lost ACK does not cause a duplicate move.
-- Any rule failure (`not_your_turn`, `wrong_sequence`, `blocked`, `game_over`,
-  `sender_mismatch`, `hash_mismatch`, …) produces `REJECT` and is not applied.
+- `turn` est un numero de sequence commencant a 0 ; il correspond au nombre
+  d'actions deja appliquees.
+- `player` doit correspondre a l'emetteur identifie par la connexion TCP ou
+  par l'adresse et le port UDP du pair configure.
+- `prev_hash` doit correspondre au hash de l'etat courant du recepteur avant
+  l'application de l'action.
+- `ACK` transporte le nouveau hash de l'emetteur ; le pair actif le compare au
+  sien. Un ecart est signale par `[DIVERGENCE]` et interrompt la partie.
+- En UDP, l'action est renvoyee toutes les 300 ms jusqu'a reception de tous les
+  ACK. Les recepteurs memorisent la derniere action appliquee afin qu'un ACK
+  perdu ne provoque pas un deplacement en double.
+- Toute regle non respectee (`not_your_turn`, `wrong_sequence`, `blocked`,
+  `game_over`, `sender_mismatch`, `hash_mismatch`, etc.) provoque un `REJECT` ;
+  l'action n'est pas appliquee.
 
-See [`docs/PROTOCOL.md`](docs/PROTOCOL.md) for the full state machine.
+Consultez [`docs/PROTOCOL.md`](docs/PROTOCOL.md) pour la machine a etats complete.
 
-## Tests and verification
+## Tests et verification
 
-The current unit-test run passed **all 286 checks**. `make integration` runs
-real local peers and covers full TCP/UDP games, multi-player convergence on
-different maps, and a matching read-only spectator snapshot. Run the complete
-suite after building:
+`make integration` lance de vrais pairs locaux et couvre des parties completes
+en TCP/UDP, la convergence multi-joueurs sur differentes cartes et un snapshot
+de spectateur en lecture seule. Pour lancer toute la suite apres compilation :
 
 ```bash
 make check
 ```
 
-The integration script requires no root and no Python packages. Override its
-ports if needed:
+Le script d'integration ne necessite ni privileges administrateur ni paquet
+Python supplementaire. Modifiez les ports de test si necessaire :
 
 ```bash
 TANK_TEST_PORT_BASE=48000 make integration
 ```
 
-## Wireshark
+## Captures Wireshark
 
-Because the protocol is deliberately readable ASCII, Wireshark shows the whole
-exchange in the packet bytes pane. Capture on loopback while playing:
+Le protocole est volontairement lisible en ASCII : Wireshark affiche les
+messages dans les octets des paquets. Capturez le trafic sur l'interface de
+boucle locale pendant une partie :
 
 ```bash
-# TCP (one terminal)
+# TCP (une partie)
 sudo tshark -i lo -f "tcp port 5000 or tcp port 5001" -w captures/tcp-demo.pcapng
 
-# UDP (another run)
+# UDP (lors d'une autre partie)
 sudo tshark -i lo -f "udp port 6000 or udp port 6001" -w captures/udp-demo.pcapng
 ```
 
-Useful display filters:
+Filtres d'affichage utiles :
 
 ```text
 tcp.port == 5000 || tcp.port == 5001
@@ -246,31 +264,33 @@ frame contains "ACK"
 frame contains "STATE"
 ```
 
-For TCP, follow one connection (`Analyze → Follow → TCP Stream`) to see the
-`HELLO`, `ACTION`, `ACK`, and optional `REJECT` lines. For UDP, each datagram is
-one complete message; use `Decode As… → UDP` or simply inspect “Data” in the
-packet bytes pane. `docs/RAPPORT.md` explains what to record and how to analyse
-the capture.
+En TCP, suivez une connexion avec `Analyze → Follow → TCP Stream` pour voir les
+lignes `HELLO`, `ACTION`, `ACK` et eventuellement `REJECT`. En UDP, chaque
+datagramme contient un message complet. Utilisez `Decode As… → UDP` ou
+consultez les donnees dans les octets du paquet. La procedure d'analyse est
+detaillee dans [`docs/RAPPORT.md`](docs/RAPPORT.md).
 
-## Security scope
+## Perimetre de securite
 
-The game implements the brief's trust model at the **application** level:
-deterministic rule checks, sender checks, turn-order checks, hash-chain
-consistency, and replay/duplicate handling. It intentionally has **no
-authentication, encryption, or message authentication code**, so the Wireshark
-analysis can study real vulnerabilities. In particular:
+Le jeu applique les verifications de coherence au niveau applicatif : regles
+deterministes, identite des pairs, ordre des tours, coherence de la chaine de
+hash et gestion des doublons/rejeux. Il ne possede volontairement **ni
+authentification, ni chiffrement, ni code d'authentification de message** afin
+de permettre l'analyse Wireshark et les scenarios d'attaque du projet.
+Notamment :
 
-- a passive observer can read every action and reconstruct the full board;
-- UDP source addresses can be spoofed on a suitable network;
-- a man-in-the-middle can alter or inject messages, or reset TCP sessions.
+- un observateur passif peut lire toutes les actions et reconstruire le plateau ;
+- une adresse source UDP peut etre usurpee sur un reseau adapte ;
+- un attaquant situe sur le chemin peut modifier ou injecter des messages, ou
+  reinitialiser des sessions TCP.
 
-These are discussed, with detailed exploitation scenarios and mitigations, in
-[`docs/RAPPORT.md`](docs/RAPPORT.md). Do not use this program on untrusted
-networks as a secure game.
+Ces limites et des scenarios detailles sont presentes dans
+[`docs/RAPPORT.md`](docs/RAPPORT.md). N'utilisez pas ce programme sur un reseau
+non fiable comme s'il s'agissait d'un jeu securise.
 
-## Authors
+## Auteurs
 
-- _[Binôme member 1 — name, student number]_
-- _[Binôme member 2 — name, student number]_
+- _[Membre du binome 1 — nom, prenom, numero etudiant]_
+- _[Membre du binome 2 — nom, prenom, numero etudiant]_
 
-Course: Réseaux — Projet 2026–2027.
+Matiere : Reseaux — Projet 2026–2027.

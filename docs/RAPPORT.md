@@ -1,47 +1,47 @@
 # Rapport de projet — Tank Duel P2P
 
-**Projet Réseaux 2026–2027 — Jeu en réseau pair à pair**
+**Projet Reseaux 2026–2027 — Jeu en reseau pair a pair**
 
 | | |
 |---|---|
-| Binôme membre 1 | _[Nom, prénom, numéro étudiant]_ |
-| Binôme membre 2 | _[Nom, prénom, numéro étudiant]_ |
+| Binome membre 1 | _[Nom, prenom, numero etudiant]_ |
+| Binome membre 2 | _[Nom, prenom, numero etudiant]_ |
 | Jeu choisi | Tank Duel P2P (bataille de chars tour par tour) |
-| Dépôt | `https://github.com/CodingAdventuror/tank-battle` |
-| Date de remise | _[à compléter]_ |
+| Depot | `https://github.com/CodingAdventuror/tank-battle` |
+| Date de remise | _[a completer]_ |
 
-> **À compléter avant la remise.** Ce document contient les parties rédigées, les
-> résultats de tests réellement obtenus et des emplacements clairement marqués
-> pour vos captures d'écran et vos captures Wireshark. Aucune capture réseau ni
-> capture d'écran n'est fournie dans le dépôt : elles doivent être produites sur
+> **A completer avant la remise.** Ce document contient les parties redigees, les
+> resultats de tests reellement obtenus et des emplacements clairement marques
+> pour vos captures d'ecran et vos captures Wireshark. Aucune capture reseau ni
+> capture d'ecran n'est fournie dans le depot : elles doivent etre produites sur
 > votre machine. Remplacez aussi les noms ci-dessus.
 >
-> **Vérification obligatoire :** deux binômes ne peuvent pas choisir le même jeu.
-> Vérifiez que « Tank battle » est bien réservé à votre binôme sur le tableur
-> partagé lié dans l'énoncé avant de rendre le projet.
+> **Verification obligatoire :** deux binomes ne peuvent pas choisir le meme jeu.
+> Verifiez que « Tank battle » est bien reserve a votre binome sur le tableur
+> partage lie dans l'enonce avant de rendre le projet.
 
 ---
 
 ## 1. Objectifs et respect du cahier des charges
 
-Le projet demande un jeu en réseau **pair à pair**, sans serveur central. Chaque
-participant lance le même programme, qui joue à la fois le rôle de client et de
+Le projet demande un jeu en reseau **pair a pair**, sans serveur central. Chaque
+participant lance le meme programme, qui joue a la fois le role de client et de
 serveur. Le jeu retenu est un combat de chars au tour par tour dans un terminal
-Linux, écrit en C11.
+Linux, ecrit en C11.
 
-| Exigence de l'énoncé | Réalisation dans le projet |
+| Exigence de l'enonce | Realisation dans le projet |
 |---|---|
-| Un programme par pair, à la fois serveur et client | `./tank_battle` : chaque pair écoute sur son port et se connecte (ou envoie) vers les autres |
-| Aucun serveur central | Pas de coordinateur : graphe complet de pairs ; l'ordre de tour est fixé par les identifiants |
-| Pairs trouvés par arguments IP/port | `--id`, `--port`, `--peer ID=HOST:PORT` (un `--peer` par autre pair) |
-| Chaque pair conserve et affiche son état local | `GameState` local, plateau redessiné et hash d'état affiché après chaque action |
-| Actions tour par tour, diffusées par le pair actif | Un seul pair agit par tour ; il diffuse `ACTION` à tous les autres |
-| Vérification par les récepteurs (règles + tour de l'émetteur) | `game_validate` + contrôle d'identité, de séquence, de hash et de tour |
-| États locaux identiques, divergence détectable | Chaîne de hachage (`prev_hash`), `ACK` avec `post_hash`, messages `[DIVERGENCE]` et arrêt du jeu |
-| Implémentation Linux en C, 2 pairs en TCP puis UDP | C11, sockets POSIX, même protocole applicatif pour TCP et UDP |
-| Extension vers plusieurs pairs et spectateurs | 2 à 4 joueurs P2P ; un observateur reçoit un flux d'état TCP en lecture seule |
-| Captures et analyse Wireshark | Procédure de capture, filtres et grille d'analyse au § 6 |
-| Au moins deux scénarios d'exploitation détaillés | Trois scénarios détaillés au § 7 |
+| Un programme par pair, a la fois serveur et client | `./tank_battle` : chaque pair ecoute sur son port et se connecte (ou envoie) vers les autres |
+| Aucun serveur central | Pas de coordinateur : graphe complet de pairs ; l'ordre de tour est fixe par les identifiants |
+| Pairs trouves par arguments IP/port | `--id`, `--port`, `--peer ID=HOST:PORT` (un `--peer` par autre pair) |
+| Chaque pair conserve et affiche son etat local | `GameState` local, plateau redessine et hash d'etat affiche apres chaque action |
+| Actions tour par tour, diffusees par le pair actif | Un seul pair agit par tour ; il diffuse `ACTION` a tous les autres |
+| Verification par les recepteurs (regles + tour de l'emetteur) | `game_validate` + controle d'identite, de sequence, de hash et de tour |
+| Etats locaux identiques, divergence detectable | Chaine de hachage (`prev_hash`), `ACK` avec `post_hash`, messages `[DIVERGENCE]` et arret du jeu |
+| Implementation Linux en C, 2 pairs en TCP puis UDP | C11, sockets POSIX, meme protocole applicatif pour TCP et UDP |
+| Extension vers plusieurs pairs et spectateurs | 2 a 4 joueurs P2P ; un observateur recoit un flux d'etat TCP en lecture seule |
+| Captures et analyse Wireshark | Procedure de capture, filtres et grille d'analyse au § 6 |
+| Au moins deux scenarios d'exploitation detailles | Trois scenarios detailles au § 7 |
 
 ---
 
@@ -76,55 +76,55 @@ Linux, écrit en C11.
                            Aucun serveur central.
 ```
 
-Le jeu est volontairement **déterministe** : à partir du même état initial et de
-la même suite d'actions, chaque pair calcule exactement le même état. Le réseau
-ne transmet donc que les actions et les hash de contrôle, pas le plateau complet.
+Le jeu est volontairement **deterministe** : a partir du meme etat initial et de
+la meme suite d'actions, chaque pair calcule exactement le meme etat. Le reseau
+ne transmet donc que les actions et les hash de controle, pas le plateau complet.
 
 ### 2.2 Fichiers
 
-| Fichier | Rôle |
+| Fichier | Role |
 |---|---|
-| `src/game.h`, `src/game.c` | Types du jeu, quatre modes de carte, règles, validation, hash et rendu texte |
+| `src/game.h`, `src/game.c` | Types du jeu, quatre modes de carte, regles, validation, hash et rendu texte |
 | `src/protocol.h`, `src/protocol.c` | Structures `Message`, formatage et analyse stricte des messages de jeu et d'observation |
-| `src/net.h`, `src/net.c` | Configuration réseau, topologie TCP, `HELLO`, sockets UDP, sondage `poll`, tampons de réception par pair |
-| `src/spectator.h`, `src/spectator.c` | Flux TCP de snapshots d'état en lecture seule |
-| `src/ui.h`, `src/ui.c` | Interface ncurses colorée, saisie clavier, journal de partie et mode ASCII |
-| `src/main.c` | Analyse des arguments, boucle de jeu, tour local, attente des actions distantes, attente des `ACK`, détection de divergence |
-| `tests/test_game.c` | Tests unitaires C (règles, hash, aller-retour du protocole, entrées malformées) |
-| `tests/integration.py` | Lance de vrais pairs sur la boucle locale et vérifie leur convergence |
+| `src/net.h`, `src/net.c` | Configuration reseau, topologie TCP, `HELLO`, sockets UDP, sondage `poll`, tampons de reception par pair |
+| `src/spectator.h`, `src/spectator.c` | Flux TCP de snapshots d'etat en lecture seule |
+| `src/ui.h`, `src/ui.c` | Interface ncurses coloree, saisie clavier, journal de partie et mode ASCII |
+| `src/main.c` | Analyse des arguments, boucle de jeu, tour local, attente des actions distantes, attente des `ACK`, detection de divergence |
+| `tests/test_game.c` | Tests unitaires C (regles, hash, aller-retour du protocole, entrees malformees) |
+| `tests/integration.py` | Lance de vrais pairs sur la boucle locale et verifie leur convergence |
 | `Makefile` | Compilation `-std=c11 -Wall -Wextra -Wpedantic -Wshadow -O2` et cibles de test |
-| `Readme.txt` | Notice de compilation et d'utilisation demandée par l'énoncé |
-| `README.md` | Présentation du projet pour GitHub |
-| `docs/PROTOCOL.md` | Spécification complète du protocole et de la cohérence |
-| `docs/RAPPORT.md` | Le présent rapport |
+| `Readme.txt` | Notice de compilation et d'utilisation demandee par l'enonce |
+| `README.md` | Presentation du projet pour GitHub |
+| `docs/PROTOCOL.md` | Specification complete du protocole et de la coherence |
+| `docs/RAPPORT.md` | Le present rapport |
 
 ### 2.3 Choix techniques
 
-- **C11 et sockets POSIX** : le réseau ne requiert aucune bibliothèque tierce.
-- **Interface ncurses** : plateau agrandi, coordonnées, couleurs par joueur,
-  état des chars, points de vie et journal. `--plain-ui` conserve un mode texte
-  pour les tests automatisés et les terminaux sans ncurses.
-- **Cartes déterministes** : trois cartes dessinées à la main et une carte
-  générée de façon symétrique à partir de l'identifiant de partie.
+- **C11 et sockets POSIX** : le reseau ne requiert aucune bibliotheque tierce.
+- **Interface ncurses** : plateau agrandi, coordonnees, couleurs par joueur,
+  etat des chars, points de vie et journal. `--plain-ui` conserve un mode texte
+  pour les tests automatises et les terminaux sans ncurses.
+- **Cartes deterministes** : trois cartes dessinees a la main et une carte
+  generee de facon symetrique a partir de l'identifiant de partie.
 - **Spectateurs passifs** : un pair peut publier des snapshots via un port TCP
-  supplémentaire ; l'observateur ne joue pas et ne vote pas sur les ACK.
-- **Protocole en lignes ASCII** : facile à déboguer, à capturer dans Wireshark
-  et à exploiter dans le cadre de l'analyse de sécurité demandée.
-- **Tour par tour** : un seul émetteur à la fois, ce qui simplifie la cohérence
-  et correspond au vocabulaire de l'énoncé.
-- **2 à 4 joueurs et observateurs** : plusieurs vrais joueurs participent au
-  graphe P2P ; les spectateurs suivent un flux de lecture séparé.
+  supplementaire ; l'observateur ne joue pas et ne vote pas sur les ACK.
+- **Protocole en lignes ASCII** : facile a deboguer, a capturer dans Wireshark
+  et a exploiter dans le cadre de l'analyse de securite demandee.
+- **Tour par tour** : un seul emetteur a la fois, ce qui simplifie la coherence
+  et correspond au vocabulaire de l'enonce.
+- **2 a 4 joueurs et observateurs** : plusieurs vrais joueurs participent au
+  graphe P2P ; les spectateurs suivent un flux de lecture separe.
 
 ---
 
-## 3. Règles du jeu
+## 3. Regles du jeu
 
-- Plateau de 11 × 11 cases. La bordure est solide, les murs dépendent de la
-  carte choisie et restent symétriques afin de préserver des départs équilibrés.
+- Plateau de 11 × 11 cases. La bordure est solide, les murs dependent de la
+  carte choisie et restent symetriques afin de preserver des departs equilibres.
   Les cartes disponibles sont `classic`, `crossroads`, `fortress` et `random`.
-  Cette dernière est générée de manière déterministe depuis `--game`, ce qui
-  garantit que tous les pairs chargent la même géométrie. Les placements de
-  départ sont :
+  Cette derniere est generee de maniere deterministe depuis `--game`, ce qui
+  garantit que tous les pairs chargent la meme geometrie. Les placements de
+  depart sont :
 
 ```text
 ###########
@@ -140,32 +140,35 @@ ne transmet donc que les actions et les hash de contrôle, pas le plateau comple
 ###########
 ```
 
-- Chaque char possède 2 points de vie (HP) et commence dans un coin :
+- Chaque char possede 2 points de vie (HP) et commence dans un coin. Le drapeau
+  de chaque joueur se trouve sur sa case de depart :
 
-| Joueur | Position | Direction initiale |
-|---|---|---|
-| P0 | (1, 1) | Est |
-| P1 | (9, 9) | Ouest |
-| P2 | (9, 1) | Sud |
-| P3 | (1, 9) | Nord |
+| Joueur | Base et drapeau |
+|---|---|
+| P0 | (1, 1) |
+| P1 | (9, 9) |
+| P2 | (9, 1) |
+| P3 | (1, 9) |
 
-- P0 joue en premier, puis P1, P2, P3, puis on revient à P0. Les joueurs
-  éliminés sont sautés.
-- Quatre actions sont possibles :
+- P0 joue en premier, puis P1, P2, P3, puis on revient a P0. Les joueurs
+  elimines sont sautes.
+- Les commandes sont directionnelles, sans rotation :
 
 | Action | Effet | Conditions |
 |---|---|---|
-| `ROT_L` | rotation de 90° vers la gauche | toujours valide tant que le joueur est vivant et que c'est son tour |
-| `ROT_R` | rotation de 90° vers la droite | idem |
-| `MOVE` | avance d'une case dans la direction courante | la case de destination ne doit être ni un mur ni occupée par un char vivant |
-| `FIRE` | tire dans la direction courante | touche le premier char vivant aligné avant un mur ; 1 dégât ; le tir s'arrête sur ce char |
+| `MOVE_UP`, `MOVE_RIGHT`, `MOVE_DOWN`, `MOVE_LEFT` | deplacement d'une case dans la direction indiquee | un mur bloque ; un contact avec un char consomme le tour sans deplacer le char |
+| `FIRE_UP`, `FIRE_RIGHT`, `FIRE_DOWN`, `FIRE_LEFT` | tir rectiligne dans la direction indiquee | le tir s'arrete au premier mur, char vivant ou drapeau adverse |
 
-- Un char à 0 HP est éliminé (`alive = 0`) et n'est plus une cible ni un
-  obstacle pour `MOVE` (seuls les chars vivants bloquent).
-- Le jeu se termine lorsqu'il reste au plus un char vivant. Le dernier char
-  vivant est le vainqueur ; si aucun char ne survit, c'est un match nul.
-- Commandes locales : `l`/`left`, `r`/`right`, `m`/`move`, `f`/`fire`,
-  `s`/`state`, `h`/`help`, `q`/`quit`.
+- Un char a 0 HP est elimine (`alive = 0`) et n'est plus une cible ni un
+  obstacle au deplacement.
+- Un tir qui atteint un drapeau adverse le detruit et elimine son proprietaire.
+  Si plusieurs joueurs sont encore en jeu, la partie continue sans ce joueur.
+- Un deplacement sur un drapeau adverse affiche un message sans le capturer.
+- Le jeu se termine lorsqu'il reste au plus un joueur vivant. Le dernier
+  joueur vivant est le vainqueur ; si aucun ne survit, c'est un match nul.
+- Apres la fin, l'ecran ncurses reste affiche jusqu'a Entree ou `Q`.
+- Commandes locales : deplacement avec les fleches ou `W/A/S/D`, tirs avec
+  `I/J/K/L` (haut/gauche/bas/droite), `h` pour l'aide et `q` pour quitter.
 
 ---
 
@@ -173,102 +176,103 @@ ne transmet donc que les actions et les hash de contrôle, pas le plateau comple
 
 ### 4.1 Format des messages
 
-Tous les messages tiennent sur **une ligne ASCII terminée par `\n`**, de 512
-octets maximum. Les champs sont séparés par une espace. Le parseur refuse tout
-champ manquant, supplémentaire, inconnu ou hors bornes.
+Tous les messages tiennent sur **une ligne ASCII terminee par `\n`**, de 512
+octets maximum. Les champs sont separes par une espace. Le parseur refuse tout
+champ manquant, supplementaire, inconnu ou hors bornes.
 
 | Message | Format |
 |---|---|
-| `HELLO` | `HELLO TANKDUEL/2 <id> <nplayers> <game_id> <map_id>` |
-| `ACTION` | `ACTION <game_id> <turn> <player> <ROT_L\|ROT_R\|MOVE\|FIRE> <prev_hash>` |
+| `HELLO` | `HELLO TANKDUEL/4 <id> <nplayers> <game_id> <map_id>` |
+| `ACTION` | `ACTION <game_id> <turn> <player> <MOVE_UP\|MOVE_RIGHT\|MOVE_DOWN\|MOVE_LEFT\|FIRE_UP\|FIRE_RIGHT\|FIRE_DOWN\|FIRE_LEFT> <prev_hash>` |
 | `ACK` | `ACK <game_id> <turn> <post_hash>` |
 | `REJECT` | `REJECT <game_id> <turn> <player> <reason>` |
 | `BYE` | `BYE <game_id>` |
-| `STATE` | `STATE <game_id> <map_id> <nplayers> <turn> <current> <finished> <winner> <hash> <tank snapshots>` (spectateurs uniquement) |
+| `STATE` | `STATE <game_id> <map_id> <nplayers> <turn> <current> <finished> <winner> <hash> <snapshots chars et drapeaux>` (spectateurs uniquement) |
 
-- `turn` est un entier non signé sur 32 bits, **numéroté à partir de 0** :
-  c'est le nombre d'actions déjà appliquées. La première action a donc `turn 0`.
-- `prev_hash` et `post_hash` sont exactement 16 chiffres hexadécimaux minuscules
-  (64 bits, zéros de tête compris).
-- `player` doit être égal à l'identité de l'émetteur déduite du réseau : identifiant
-  de la connexion TCP, ou couple (adresse IP, port) source UDP configuré comme
+- `turn` est un entier non signe sur 32 bits, **numerote a partir de 0** :
+  c'est le nombre d'actions deja appliquees. La premiere action a donc `turn 0`.
+- `prev_hash` et `post_hash` sont exactement 16 chiffres hexadecimaux minuscules
+  (64 bits, zeros de tete compris).
+- `player` doit etre egal a l'identite de l'emetteur deduite du reseau : identifiant
+  de la connexion TCP, ou couple (adresse IP, port) source UDP configure comme
   pair. Un pair ne peut donc pas se faire passer pour un autre en changeant
   simplement le champ `player`.
-- `map_id` identifie la carte partagée : `1` classique, `2` crossroads,
-  `3` fortress, `4` aléatoire déterministe à partir de `game_id`.
-- Raisons de `REJECT` émises par le programme : `not_your_turn`,
+- `map_id` identifie la carte partagee : `1` classique, `2` crossroads,
+  `3` fortress, `4` aleatoire deterministe a partir de `game_id`.
+- Raisons de `REJECT` emises par le programme : `not_your_turn`,
   `wrong_sequence`, `game_over`, `sender_mismatch`, `hash_mismatch`,
   `bad_player`, `dead_player`, `bad_action`, `blocked`.
 
-Exemple réel de début de partie (2 joueurs, partie 101) :
+Exemple reel de debut de partie (2 joueurs, partie 101) :
 
 ```text
-HELLO TANKDUEL/2 0 2 101 1
-HELLO TANKDUEL/2 1 2 101 1
-ACTION 101 0 0 MOVE 870b3166982dc989
-ACK 101 0 755b12b3728bd870
+HELLO TANKDUEL/4 0 2 101 1
+HELLO TANKDUEL/4 1 2 101 1
+ACTION 101 0 0 MOVE_RIGHT <hash_initial>
+ACK 101 0 <hash_apres_action>
 ```
 
 ### 4.2 Transport TCP
 
-- Chaque pair écoute sur son propre `--port` (`bind`, `listen`).
-- Pour éviter deux connexions entre la même paire de pairs sans désigner de
-  serveur, la règle est : **l'identifiant le plus petit se connecte à
+- Chaque pair ecoute sur son propre `--port` (`bind`, `listen`).
+- Pour eviter deux connexions entre la meme paire de pairs sans designer de
+  serveur, la regle est : **l'identifiant le plus petit se connecte a
   l'identifiant le plus grand**, et le plus grand accepte. Pour N joueurs, on
   obtient exactement N(N−1)/2 connexions, sans doublon.
-- La connexion sortante envoie `HELLO` dès `connect` ; le côté qui accepte lit
-  ce `HELLO`, vérifie que l'identifiant correspond à un pair configuré, que
-  `nplayers`, `game_id` et `map_id` sont identiques, puis répond par son propre
+- La connexion sortante envoie `HELLO` des `connect` ; le cote qui accepte lit
+  ce `HELLO`, verifie que l'identifiant correspond a un pair configure, que
+  `nplayers`, `game_id` et `map_id` sont identiques, puis repond par son propre
   `HELLO`.
-  Un dépassement de délai (15 s en connexion/lecture, 20 s en acceptation) ou
-  un `HELLO` incohérent interrompt le démarrage.
-- Les messages sont ensuite découpés par ligne sur chaque connexion. Un EOF, une
+  Un depassement de delai (15 s en connexion/lecture, 20 s en acceptation) ou
+  un `HELLO` incoherent interrompt le demarrage.
+- Les messages sont ensuite decoupes par ligne sur chaque connexion. Un EOF, une
   erreur socket ou une ligne trop longue est fatale.
 - TCP garantit la livraison, mais l'`ACK` applicatif reste indispensable : il
-  confirme que le pair a **appliqué** l'action et obtenu le même hash.
+  confirme que le pair a **applique** l'action et obtenu le meme hash.
 
 ### 4.3 Transport UDP
 
 UDP n'offre ni livraison, ni ordre, ni suppression des doublons. Ces fonctions
-sont assurées par l'application :
+sont assurees par l'application :
 
 - un datagramme contient exactement un message ; une source inconnue (adresse
-  ou port non configuré) est ignorée ;
-- le pair actif envoie `ACTION` à tous les pairs, puis **renvoie `ACTION` toutes
-  les 300 ms** aux pairs qui n'ont pas encore acquitté ;
-- l'attente complète est limitée à **30 secondes** ;
-- chaque récepteur mémorise la dernière action appliquée. Si une copie identique
-  arrive parce que l'`ACK` a été perdu, il ne réapplique pas l'action et renvoie
-  l'`ACK` mémorisé, à condition que le hash courant soit toujours le hash
-  mémorisé. Une copie altérée ou ancienne est refusée (`wrong_sequence`).
+  ou port non configure) est ignoree ;
+- le pair actif envoie `ACTION` a tous les pairs, puis **renvoie `ACTION` toutes
+  les 300 ms** aux pairs qui n'ont pas encore acquitte ;
+- l'attente complete est limitee a **30 secondes** ;
+- chaque recepteur memorise la derniere action appliquee. Si une copie identique
+  arrive parce que l'`ACK` a ete perdu, il ne reapplique pas l'action et renvoie
+  l'`ACK` memorise, a condition que le hash courant soit toujours le hash
+  memorise. Une copie alteree ou ancienne est refusee (`wrong_sequence`).
 
-Les pairs UDP n'ont pas de `HELLO` de connexion. Si les cartes diffèrent, le
-premier `ACTION` porte un `prev_hash` différent et le pair récepteur signale
+Les pairs UDP n'ont pas de `HELLO` de connexion. Si les cartes different, le
+premier `ACTION` porte un `prev_hash` different et le pair recepteur signale
 `hash_mismatch` avant d'appliquer l'action.
 
 ### 4.4 Observateurs en lecture seule
 
 Un joueur peut ouvrir un port TCP additionnel avec `--spectator-port`. La
-commande `--spectate HOST:PORT` se connecte à ce flux. L'hôte envoie une ligne
-`STATE` initiale puis un snapshot après chaque action. Chaque snapshot contient
-la carte, l'ordre de jeu, les positions/directions/HP/états des quatre slots et
-le hash ; le spectateur reconstruit la carte et vérifie ce hash avant affichage.
+commande `--spectate HOST:PORT` se connecte a ce flux. L'hote envoie une ligne
+`STATE` initiale puis un snapshot apres chaque action. Chaque snapshot contient
+la carte, l'ordre de jeu, les positions/HP/etats des chars, les positions/etats
+des drapeaux et le hash ; le spectateur reconstruit la carte et verifie ce hash
+avant affichage.
 Il n'est pas un joueur P2P : il n'envoie aucune action ni aucun ACK et ne change
-pas le nombre de joueurs ou les règles de consensus. Le flux est TCP, même pour
+pas le nombre de joueurs ou les regles de consensus. Le flux est TCP, meme pour
 une partie UDP.
 
-### 4.5 Déroulement d'un tour
+### 4.5 Deroulement d'un tour
 
 ```text
-Pair actif A                       Pair B (récepteur)
+Pair actif A                       Pair B (recepteur)
      |                                   |
-     |-- lit la commande, vérifie localement
+     |-- lit la commande, verifie localement
      |-- applique localement, calcule post_hash
      |-- ACTION(game, turn, A, action, prev_hash) -->|
-     |                                   |-- vérifie game_id, émetteur
-     |                                   |-- vérifie doublon, fin de partie
-     |                                   |-- vérifie turn puis prev_hash
-     |                                   |-- vérifie les règles
+     |                                   |-- verifie game_id, emetteur
+     |                                   |-- verifie doublon, fin de partie
+     |                                   |-- verifie turn puis prev_hash
+     |                                   |-- verifie les regles
      |                                   |-- applique, calcule post_hash
      |<-- ACK(game, turn, post_hash) ----|
      |-- compare post_hash au sien
@@ -276,44 +280,47 @@ Pair actif A                       Pair B (récepteur)
      |-- affiche [state] et redessine
 ```
 
-En pseudo-état :
+En pseudo-etat :
 
 ```text
 ETAT_INITIAL -> (tour de P0)
   si current == moi : lire commande -> valider -> appliquer -> diffuser ACTION
-                      -> attendre ACK de tous -> si tous égaux, tour suivant
-  sinon             : attendre ACTION du joueur courant -> vérifier -> appliquer
+                      -> attendre ACK de tous -> si tous egaux, tour suivant
+  sinon             : attendre ACTION du joueur courant -> verifier -> appliquer
                       -> envoyer ACK -> si c'est mon tour, passer en saisie
 ```
 
-Tant qu'un pair attend les `ACK` de sa propre action, toute `ACTION` reçue est
-refusée et il ne peut donc pas avancer avant que le tour soit confirmé par tous.
-Les `ACK` et `REJECT` périmés (autre tour) sont ignorés.
+Tant qu'un pair attend les `ACK` de sa propre action, toute `ACTION` recue est
+refusee et il ne peut donc pas avancer avant que le tour soit confirme par tous.
+Les `ACK` et `REJECT` perimes (autre tour) sont ignores.
 
-### 4.6 Ordre de validation d'une `ACTION` reçue
+### 4.6 Ordre de validation d'une `ACTION` recue
 
 1. `game_id` identique, sinon rejet silencieux.
-2. `player` égal à l'émetteur réseau, sinon `REJECT sender_mismatch`.
-3. Action identique à la dernière action appliquée (même tour, émetteur, action,
-   `prev_hash`) : si l'état est exactement un tour en avance et que le hash
+2. `player` egal a l'emetteur reseau, sinon `REJECT sender_mismatch`.
+3. Action identique a la derniere action appliquee (meme tour, emetteur, action,
+   `prev_hash`) : si l'etat est exactement un tour en avance et que le hash
    courant correspond, renvoyer l'`ACK` ; sinon `REJECT wrong_sequence`.
-4. Partie déjà terminée : `REJECT game_over`.
-5. `turn` égal au tour local courant : sinon `REJECT wrong_sequence`.
-6. `prev_hash` égal au hash local courant : sinon log `[DIVERGENCE]`, envoi de
-   `REJECT hash_mismatch` et **arrêt du jeu**.
-7. Règles déterministes (`game_validate`) : partie non finie, bon joueur, char
-   vivant, action connue, case libre pour `MOVE` ; sinon `REJECT <raison>`.
-8. Application, mémorisation de l'action, envoi de l'`ACK` avec le nouveau hash,
+4. Partie deja terminee : `REJECT game_over`.
+5. `turn` egal au tour local courant : sinon `REJECT wrong_sequence`.
+6. `prev_hash` egal au hash local courant : sinon log `[DIVERGENCE]`, envoi de
+   `REJECT hash_mismatch` et **arret du jeu**.
+7. Regles deterministes (`game_validate`) : partie non finie, bon joueur, char
+   vivant, action connue et, pour un deplacement, destination hors des murs.
+   Une destination occupee par un autre char provoque une collision : le
+   deplacement est bloque, mais le tour est consomme. Une regle non respectee
+   produit `REJECT <raison>`.
+8. Application, memorisation de l'action, envoi de l'`ACK` avec le nouveau hash,
    journalisation et affichage du plateau.
 
-Côté émetteur, après diffusion : tout `ACK` dont le `post_hash` diffère du hash
-local déclenche `[DIVERGENCE]` et l'arrêt ; tout `REJECT` reçu pour l'échange en
-cours arrête aussi le jeu ; un délai dépassé, un `BYE` ou une déconnexion
-également. Le programme ne masque donc jamais un désaccord.
+Cote emetteur, apres diffusion : tout `ACK` dont le `post_hash` differe du hash
+local declenche `[DIVERGENCE]` et l'arret ; tout `REJECT` recu pour l'echange en
+cours arrete aussi le jeu ; un delai depasse, un `BYE` ou une deconnexion
+egalement. Le programme ne masque donc jamais un desaccord.
 
 ---
 
-## 5. Cohérence des états et détection de divergence
+## 5. Coherence des etats et detection de divergence
 
 ### 5.1 Contenu du hash
 
@@ -321,173 +328,174 @@ cours arrête aussi le jeu ; un délai dépassé, un `BYE` ou une déconnexion
 `1469598103934665603`, nombre premier `1099511628211`) sur une suite d'octets
 fixe :
 
-1. l'étiquette `0x54414e4b` (« TANK »), `nplayers`, `game_id`, `turn`,
+1. l'etiquette `0x54414e4b` (« TANK »), `nplayers`, `game_id`, `turn`,
    `current`, `finished`, `winner + 1` ;
-2. pour les quatre emplacements de chars (y compris les emplacements inutilisés) :
-   `x + 1`, `y + 1`, `dir`, `hp`, `alive` ;
+2. pour les quatre emplacements (y compris les emplacements inutilises) :
+   position, HP et etat du char, puis position et etat du drapeau ;
 3. toutes les cases du plateau, ligne par ligne.
 
 Les entiers de 32 bits sont introduits octet de poids fort en premier. Le
-résultat est affiché sur 16 chiffres hexadécimaux. Ce n'est **pas** un hachage
-cryptographique : c'est une somme de contrôle de cohérence. Elle détecte une
-divergence accidentelle ou une implémentation différente ; elle ne prouve pas
-l'authenticité d'un message.
+resultat est affiche sur 16 chiffres hexadecimaux. Ce n'est **pas** un hachage
+cryptographique : c'est une somme de controle de coherence. Elle detecte une
+divergence accidentelle ou une implementation differente ; elle ne prouve pas
+l'authenticite d'un message.
 
-### 5.2 Chaîne de confiance
+### 5.2 Chaine de confiance
 
-Chaque `ACTION` contient le hash de l'état **avant** l'action (`prev_hash`).
-Chaque récepteur vérifie qu'il possède exactement cet état avant d'appliquer.
-Chaque `ACK` contient le hash **après** l'action (`post_hash`). L'émetteur
-compare ce hash au sien. On obtient une chaîne :
+Chaque `ACTION` contient le hash de l'etat **avant** l'action (`prev_hash`).
+Chaque recepteur verifie qu'il possede exactement cet etat avant d'appliquer.
+Chaque `ACK` contient le hash **apres** l'action (`post_hash`). L'emetteur
+compare ce hash au sien. On obtient une chaine :
 
 ```text
 H0 --(action 0)--> H1 --(action 1)--> H2 --(action 2)--> ... --> Hn
 ```
 
-Si un pair applique une action différente, son hash suivant diffère : soit il
-refuse l'action suivante par `hash_mismatch`, soit l'émetteur constate un
-`post_hash` différent dans l'`ACK`. Dans les deux cas, le message
-`[DIVERGENCE]` affiche les deux valeurs et le jeu s'arrête avec le code de
+Si un pair applique une action differente, son hash suivant differe : soit il
+refuse l'action suivante par `hash_mismatch`, soit l'emetteur constate un
+`post_hash` different dans l'`ACK`. Dans les deux cas, le message
+`[DIVERGENCE]` affiche les deux valeurs et le jeu s'arrete avec le code de
 sortie 1.
 
-### 5.3 Ce que le mécanisme couvre et ne couvre pas
+### 5.3 Ce que le mecanisme couvre et ne couvre pas
 
-- Il détecte une règle mal appliquée, un état local altéré, une action forgée
-  incohérente, une désynchronisation ou un bug d'implémentation.
-- Il ne peut pas empêcher un attaquant qui connaît l'état de fabriquer une
-  action **cohérente** avec la chaîne : le hash n'est pas authentifié. C'est
-  précisément l'objet du scénario 7.1.
-- En cas de divergence, le programme s'arrête : il n'y a ni rollback ni
-  resynchronisation automatique. C'est un choix assumé pour que le problème soit
-  visible et pour rester dans le périmètre du projet.
+- Il detecte une regle mal appliquee, un etat local altere, une action forgee
+  incoherente, une desynchronisation ou un bug d'implementation.
+- Il ne peut pas empecher un attaquant qui connait l'etat de fabriquer une
+  action **coherente** avec la chaine : le hash n'est pas authentifie. C'est
+  precisement l'objet du scenario 7.1.
+- En cas de divergence, le programme s'arrete : il n'y a ni rollback ni
+  resynchronisation automatique. C'est un choix assume pour que le probleme soit
+  visible et pour rester dans le perimetre du projet.
 
 ---
 
-## 6. Tests et résultats
+## 6. Tests et resultats
 
 ### 6.1 Tests unitaires
 
-Commande : `make test`. Le programme de test vérifie l'état initial, les règles
-de validation, les déplacements bloqués, les tirs, l'élimination, l'ordre de jeu
-à 3 et 4 joueurs, les quatre modes de carte et leur reproductibilité, le hash,
+Commande : `make test`. Le programme de test verifie l'etat initial, les regles
+de validation, les deplacements bloques, les tirs, l'elimination, l'ordre de jeu
+a 3 et 4 joueurs, les quatre modes de carte et leur reproductibilite, le hash,
 l'aller-retour des messages de jeu et des snapshots, ainsi que le refus
-d'entrées malformées.
+d'entrees malformees.
 
-Résultat réellement obtenu sur la machine de développement :
+Dernier resultat observe avant l'ajout des cas de contact et de drapeau :
 
 ```text
-All 286 unit checks passed.
+Les 277 verifications unitaires ont reussi.
 ```
 
-### 6.2 Tests d'intégration multi-processus
+Les cas ajoutes pour les collisions et les drapeaux doivent etre relances avec
+`make test` avant de figer le nombre final de verifications.
+
+### 6.2 Tests d'integration multi-processus
 
 Commande : `make integration`. Le script Python lance de vrais processus
-`./tank_battle` sur `127.0.0.1`, envoie les commandes sur leur entrée standard
-et lit leurs sorties. Il vérifie qu'après chaque tour tous les pairs annoncent
-le même hash, teste les cartes non classiques et reçoit un snapshot spectateur.
+`./tank_battle` sur `127.0.0.1`, envoie les commandes sur leur entree standard
+et lit leurs sorties. Il verifie qu'apres chaque tour tous les pairs annoncent
+le meme hash, teste les cartes non classiques et recoit un snapshot spectateur.
 
-État de validation :
+Etat de validation :
 
-| Test | Transport | Joueurs | Durée | Résultat | Statut |
+| Test | Transport | Joueurs | Duree | Resultat | Statut |
 |---|---|---|---|---|---|
-| Tests unitaires | local | — | 286 vérifications | réussite | vérifié |
-| Partie complète | TCP | 2 | 13 actions | ancien hash de référence `4197d8a8d1555ef4` | à revalider |
-| Partie complète | UDP | 2 | 13 actions | ancien hash de référence `4197d8a8d1555ef4` | à revalider |
-| Convergence | TCP | 4 | 9 tours, crossroads | à relever après `make integration` | à exécuter |
-| Convergence | UDP | 3 | 7 tours, random | à relever après `make integration` | à exécuter |
-| Snapshot observateur | TCP feed | 2 joueurs + 1 observateur | 1 tour, fortress | comparer le hash au pair | à exécuter |
+| Tests unitaires | local | — | 277 verifications (avant les derniers cas de contact et de drapeau) | 277 reussies | a revalider |
+| Partie complete | TCP | 2 | 13 actions | hash final `0c81abdc54b7e800` | reussite sur version anterieure ; a revalider |
+| Partie complete | UDP | 2 | 13 actions | meme hash final que TCP | reussite sur version anterieure ; a revalider |
+| Convergence | TCP | 4 | 9 tours, crossroads | hash `a0f25b769cd53e14` | reussite sur version anterieure ; a revalider |
+| Convergence | UDP | 3 | 7 tours, random | hash `a6ee251fa79d4cde` | reussite sur version anterieure ; a revalider |
+| Snapshot observateur | flux TCP | 2 joueurs + 1 observateur | 1 tour, fortress | test interrompu avant le resultat | a relancer |
 
-La suite d'intégration a été étendue aux cartes et au flux observateur, mais
-n'a pas été relancée après ces changements. Exécutez `make check` et remplacez
-les statuts en attente par les sorties réellement observées avant la remise.
+Les tests unitaires, les parties completes TCP/UDP a deux joueurs et les
+convergences multi-joueurs ont ete executes avant les derniers changements de
+regles et de protocole. Ils doivent etre revalides sur la version actuelle,
+notamment les nouveaux cas de contact et de drapeau. Le test du snapshot
+spectateur n'avait pas termine lors du dernier essai ; il reste egalement a
+relancer avant la remise.
 
-Références de la version précédente, à confirmer en exécutant la nouvelle
-suite :
+Les parties completes TCP et UDP utilisent la sequence directionnelle
+`right left right left right left down left down left fire-down up fire-down`.
+Le hash initial observe est `0fffc5be1f70628f`, et les deux transports
+aboutissent au meme hash final `0c81abdc54b7e800`.
 
-- Le hash initial d'une partie à 2 joueurs (identique quel que soit le
-  transport) est `870b3166982dc989`.
-- Les deux parties complètes à 2 joueurs jouent exactement la même séquence
-  (`m m m m m m r m m m f l f`) : TCP et UDP aboutissent au **même hash final**,
-  ce qui vérifie que le transport ne change pas les règles.
-- Les tests 4 joueurs TCP et 3 joueurs UDP sont des tests de **convergence
-  partielle** : ils enchaînent des rotations sur 9 et 7 tours pour vérifier que
-  tous les pairs restent alignés. Ce ne sont pas des parties complètes. Les
-  règles de combat à 3 et 4 joueurs sont couvertes par les tests unitaires.
-
-Ancien extrait de sortie (ne remplace pas les nouveaux résultats de `make check`) :
+Extrait observe :
 
 ```text
-[TEST] TCP 2-player full game
-  initial state hash (all peers): 870b3166982dc989
-  turn  0: P0 MOVE  -> 755b12b3728bd870
+[TEST] Partie complete a 2 joueurs (TCP)
+  hash initial (tous les pairs) : 0fffc5be1f70628f
+  tour  0 : P0 DROITE -> 03dfcd0472bf6c0e
   ...
-  turn 12: P0 FIRE  -> 4197d8a8d1555ef4
-  PASS: all peers exited 0; winner P0; final hash 4197d8a8d1555ef4
+  tour 12 : P0 TIR-BAS -> 0c81abdc54b7e800
+  REUSSI : tous les pairs se sont termines correctement ; vainqueur P0 ;
+  hash final 0c81abdc54b7e800
 ```
 
-La ligne intermédiaire du tour 0 est un exemple réel du hash après le premier
-`MOVE` ; les lignes `...` remplacent les autres tours, non recopiés ici.
+Les hash et resultats ci-dessus proviennent du test precedemment observe ; les
+libelles ont ete traduits pour correspondre a l'interface francaise. La ligne
+du tour 0 montre le hash apres le premier deplacement ; les lignes `...`
+remplacent les tours intermediaires, non recopies ici.
 
-### 6.3 Captures d'écran à ajouter
+### 6.3 Captures d'ecran a ajouter
 
-Aucune capture d'écran n'est stockée dans ce dépôt. Produisez-les sur votre
+Aucune capture d'ecran n'est stockee dans ce depot. Produisez-les sur votre
 machine et remplacez les blocs ci-dessous par les images correspondantes.
 
 ```text
-[CAPTURE D'ÉCRAN 1 — À INSÉRER]
-Deux terminaux côte à côte : partie TCP à 2 joueurs, plateau initial affiché
-et hash initial 870b3166982dc989 visible dans les deux terminaux.
+[CAPTURE D'ECRAN 1 — A INSERER]
+Deux terminaux cote a cote : partie TCP a 2 joueurs, plateau initial affiche
+et hash initial 0fffc5be1f70628f visible dans les deux terminaux.
 ```
 
 ```text
-[CAPTURE D'ÉCRAN 2 — À INSÉRER]
-Même partie TCP après quelques actions : lignes [send], [action], [ack],
+[CAPTURE D'ECRAN 2 — A INSERER]
+Meme partie TCP apres quelques actions : lignes [send], [action], [ack],
 [state], plateau courant et hash identique dans les deux terminaux.
 ```
 
 ```text
-[CAPTURE D'ÉCRAN 3 — À INSÉRER]
-Partie UDP à 2 joueurs, avec au moins une ligne [duplicate] ou [state]
+[CAPTURE D'ECRAN 3 — A INSERER]
+Partie UDP a 2 joueurs, avec au moins une ligne [duplicate] ou [state]
 montrant la convergence des deux pairs.
 ```
 
 ```text
-[CAPTURE D'ÉCRAN 4 — À INSÉRER]
-Sortie de « make test » puis « make integration » montrant les réussites.
+[CAPTURE D'ECRAN 4 — A INSERER]
+Sortie de « make test » puis « make integration » montrant les reussites.
 ```
 
 ```text
-[CAPTURE D'ÉCRAN 5 — À INSÉRER]
-Partie à 3 ou 4 joueurs sur une même machine (ou plusieurs machines du réseau
+[CAPTURE D'ECRAN 5 — A INSERER]
+Partie a 3 ou 4 joueurs sur une meme machine (ou plusieurs machines du reseau
 de TP), avec les hash identiques sur chaque terminal.
 ```
 
 ```text
-[CAPTURE D'ÉCRAN 6 — À INSÉRER]
-Vue ncurses du spectateur, sans saisie de tour, affichant la même carte et le
-même hash que les joueurs.
+[CAPTURE D'ECRAN 6 — A INSERER]
+Vue ncurses du spectateur, sans saisie de tour, affichant la meme carte et le
+meme hash que les joueurs.
 ```
 
 ---
 
 ## 7. Captures et analyse Wireshark
 
-> **État actuel :** aucune capture `.pcapng` n'a été produite dans
-> l'environnement de rédaction. Cette section décrit la procédure exacte et ce
-> qu'il faut relever ; elle ne prétend pas analyser une capture déjà réalisée.
-> Ajoutez vos propres fichiers dans `captures/` et complétez les tableaux.
+> **Etat actuel :** aucune capture `.pcapng` n'a ete produite dans
+> l'environnement de redaction. Cette section decrit la procedure exacte et ce
+> qu'il faut relever ; elle ne pretend pas analyser une capture deja realisee.
+> Ajoutez vos propres fichiers dans `captures/` et completez les tableaux.
 
-### 7.1 Procédure de capture
+### 7.1 Procedure de capture
 
-1. Créer le dossier : `mkdir -p captures`.
+1. Creer le dossier : `mkdir -p captures`.
 2. Lancer la capture sur l'interface de boucle locale `lo` (ou sur l'interface
-   du réseau de TP pour deux machines) :
+   du reseau de TP pour deux machines) :
 
 ```bash
-# TCP : partie à 2 joueurs sur les ports 5000 et 5001
+# TCP : partie a 2 joueurs sur les ports 5000 et 5001
 sudo tshark -i lo -f "tcp port 5000 or tcp port 5001" -w captures/tcp-demo.pcapng
 
-# UDP : partie à 2 joueurs sur les ports 6000 et 6001
+# UDP : partie a 2 joueurs sur les ports 6000 et 6001
 sudo tshark -i lo -f "udp port 6000 or udp port 6001" -w captures/udp-demo.pcapng
 
 # Flux observateur TCP optionnel sur le port 5102
@@ -497,12 +505,12 @@ sudo tshark -i lo -f "tcp port 5102" -w captures/spectator-demo.pcapng
 3. Dans deux autres terminaux, lancer les deux pairs (voir `Readme.txt`), jouer
    plusieurs actions dont au moins un `MOVE` et un `FIRE`, puis quitter avec
    `q` ou laisser la partie se terminer.
-4. Arrêter `tshark` avec `Ctrl+C`, puis ouvrir le fichier dans Wireshark :
+4. Arreter `tshark` avec `Ctrl+C`, puis ouvrir le fichier dans Wireshark :
    `wireshark captures/tcp-demo.pcapng`.
 5. Pour UDP, il est utile de lancer aussi une capture avec perte volontaire
    d'un datagramme (par exemple avec `tc netem` sur une interface de test) afin
-   d'observer les retransmissions à 300 ms et les `[duplicate]`. Ne modifiez pas
-   la configuration réseau des machines du campus sans autorisation.
+   d'observer les retransmissions a 300 ms et les `[duplicate]`. Ne modifiez pas
+   la configuration reseau des machines du campus sans autorisation.
 
 ### 7.2 Filtres d'affichage utiles
 
@@ -516,163 +524,164 @@ frame contains "HELLO"
 frame contains "STATE"
 ```
 
-Wireshark ne connaît pas le protocole `TANKDUEL/2` : le payload apparaît dans
-« Data » (UDP) ou dans le flux TCP. Pour lire un échange complet :
-`Analyze → Follow → TCP Stream` en TCP ; pour UDP, sélectionner chaque
+Wireshark ne connait pas le protocole `TANKDUEL/4` : le payload apparait dans
+« Data » (UDP) ou dans le flux TCP. Pour lire un echange complet :
+`Analyze → Follow → TCP Stream` en TCP ; pour UDP, selectionner chaque
 datagramme et lire le champ « Data ».
 
-### 7.3 Ce qu'il faut décrire dans l'analyse
+### 7.3 Ce qu'il faut decrire dans l'analyse
 
-Complétez un tableau par capture, avec des numéros de trames réellement lus
-dans votre fichier (les valeurs ci-dessous sont volontairement laissées vides) :
+Completez un tableau par capture, avec des numeros de trames reellement lus
+dans votre fichier (les valeurs ci-dessous sont volontairement laissees vides) :
 
-| N° trame | Temps | Source → destination | Protocole | Longueur | Contenu applicatif | Rôle |
+| N° trame | Temps | Source → destination | Protocole | Longueur | Contenu applicatif | Role |
 |---|---|---|---|---|---|---|
 | | | | | | | |
 | | | | | | | |
 
-Points à faire apparaître :
+Points a faire apparaitre :
 
 - **TCP** : les trois segments du handshake (`SYN`, `SYN-ACK`, `ACK`), puis
-  l'échange `HELLO` dans les deux sens, puis les `ACTION` suivis des `ACK`.
-  Vérifier que la connexion va bien du plus petit identifiant vers le plus grand.
+  l'echange `HELLO` dans les deux sens, puis les `ACTION` suivis des `ACK`.
+  Verifier que la connexion va bien du plus petit identifiant vers le plus grand.
   Montrer que le payload est lisible en clair et que la taille de chaque
   message correspond au format (une ligne ASCII).
-- **UDP** : chaque datagramme est un message complet, sans handshake ni numéro
-  de séquence UDP. Montrer un `ACTION` et l'`ACK` correspondant, puis, si vous
-  avez provoqué une perte, le même `ACTION` réémis environ 300 ms plus tard et
-  la ligne `[duplicate]` dans le terminal du récepteur.
-- **Cohérence** : pour un même tour, recopier `prev_hash` et `post_hash` lus
+- **UDP** : chaque datagramme est un message complet, sans handshake ni numero
+  de sequence UDP. Montrer un `ACTION` et l'`ACK` correspondant, puis, si vous
+  avez provoque une perte, le meme `ACTION` reemis environ 300 ms plus tard et
+  la ligne `[duplicate]` dans le terminal du recepteur.
+- **Coherence** : pour un meme tour, recopier `prev_hash` et `post_hash` lus
   dans la capture et les comparer aux lignes `[send]`, `[action]` et `[state]`
-  des terminaux. Le hash de l'`ACK` doit être identique au hash `[send]` de
-  l'émetteur.
+  des terminaux. Le hash de l'`ACK` doit etre identique au hash `[send]` de
+  l'emetteur.
 - **Observateur** : relever le snapshot `STATE` TCP et comparer son hash, son
-  numéro de tour et le champ de carte avec l'état P2P affiché. Ce flux est
+  numero de tour et le champ de carte avec l'etat P2P affiche. Ce flux est
   distinct du transport de jeu (il reste TCP pour une partie UDP).
-- **Fin de partie** : montrer l'absence de message de résultat : chaque pair
-  déduit la fin de partie localement après la dernière action, ce qui est
-  cohérent avec l'absence de serveur central.
+- **Fin de partie** : montrer l'absence de message de resultat : chaque pair
+  deduit la fin de partie localement apres la derniere action, ce qui est
+  coherent avec l'absence de serveur central.
 
 ### 7.4 Emplacements pour les captures
 
 ```text
-[CAPTURE WIRESHARK 1 — À INSÉRER]
+[CAPTURE WIRESHARK 1 — A INSERER]
 Vue Wireshark de la capture TCP : handshake, HELLO, ACTION et ACK visibles.
 ```
 
 ```text
-[CAPTURE WIRESHARK 2 — À INSÉRER]
+[CAPTURE WIRESHARK 2 — A INSERER]
 « Follow TCP Stream » montrant le dialogue complet en ASCII.
 ```
 
 ```text
-[CAPTURE WIRESHARK 3 — À INSÉRER]
-Vue Wireshark de la capture UDP : un ACTION, son ACK, et éventuellement une
-retransmission à 300 ms.
+[CAPTURE WIRESHARK 3 — A INSERER]
+Vue Wireshark de la capture UDP : un ACTION, son ACK, et eventuellement une
+retransmission a 300 ms.
 ```
 
 ---
 
-## 8. Scénarios d'exploitation
+## 8. Scenarios d'exploitation
 
-> **Cadre et éthique.** Ces scénarios sont destinés à un **laboratoire isolé**
-> (machines virtuelles ou réseau privé du binôme), pour comprendre les limites
-> du protocole. Ils n'ont **pas** été exécutés dans l'environnement de
-> rédaction et aucune capture d'attaque n'est fournie. Ne les testez jamais sur
-> le réseau de l'université ni sur des machines qui ne vous appartiennent pas.
-> Les adresses et numéros de trames sont à relever dans vos propres captures.
+> **Cadre et ethique.** Ces scenarios sont destines a un **laboratoire isole**
+> (machines virtuelles ou reseau prive du binome), pour comprendre les limites
+> du protocole. Ils n'ont **pas** ete executes dans l'environnement de
+> redaction et aucune capture d'attaque n'est fournie. Ne les testez jamais sur
+> le reseau de l'universite ni sur des machines qui ne vous appartiennent pas.
+> Les adresses et numeros de trames sont a relever dans vos propres captures.
 
-Le modèle de menace est celui d'un réseau local partagé : un attaquant passif
+Le modele de menace est celui d'un reseau local partage : un attaquant passif
 peut observer le trafic (port miroir, hub, Wi-Fi ouvert) ; un attaquant actif
-peut se placer sur le chemin (ARP spoofing sur un réseau de laboratoire) ou
+peut se placer sur le chemin (ARP spoofing sur un reseau de laboratoire) ou
 usurper une source UDP.
 
-### 8.1 Scénario 1 — Injection d'une `ACTION` UDP forgée (usurpation du pair actif)
+### 8.1 Scenario 1 — Injection d'une `ACTION` UDP forgee (usurpation du pair actif)
 
-**Objectif.** Faire appliquer une action qui n'a pas été choisie par le joueur
-actif, puis provoquer une désynchronisation ou un déni de service.
+**Objectif.** Faire appliquer une action qui n'a pas ete choisie par le joueur
+actif, puis provoquer une desynchronisation ou un deni de service.
 
-**Pourquoi c'est possible.** En UDP, l'identité de l'émetteur est déduite du
+**Pourquoi c'est possible.** En UDP, l'identite de l'emetteur est deduite du
 couple (IP source, port source). Rien n'authentifie ce couple. De plus,
 `turn`, `prev_hash` et l'action sont visibles en clair : un attaquant qui a
-observé le trafic connaît l'état courant et peut fabriquer un message valide au
-sens des règles.
+observe le trafic connait l'etat courant et peut fabriquer un message valide au
+sens des regles.
 
-**Matériel de laboratoire.** Trois pairs P0, P1, P2 sur un réseau privé (par
-exemple un réseau host-only ou un commutateur de labo), et une machine
-attaquante sur le même segment. On suppose que l'attaquant peut observer le
-trafic et envoyer des datagrams avec une adresse source usurpée (Scapy ou raw
-socket). Sur un réseau commuté, il doit d'abord s'interposer (par exemple par
-ARP spoofing dans le labo) pour voir les échanges et pouvoir retarder les
+**Materiel de laboratoire.** Trois pairs P0, P1, P2 sur un reseau prive (par
+exemple un reseau host-only ou un commutateur de labo), et une machine
+attaquante sur le meme segment. On suppose que l'attaquant peut observer le
+trafic et envoyer des datagrams avec une adresse source usurpee (Scapy ou raw
+socket). Sur un reseau commute, il doit d'abord s'interposer (par exemple par
+ARP spoofing dans le labo) pour voir les echanges et pouvoir retarder les
 paquets.
 
-**Étapes.**
+**Etapes.**
 
-1. Lancer une partie UDP à 3 joueurs, partie 101, identifiants 0, 1 et 2.
-   L'attaquant capture le trafic (`udp port 6000 or ...`). Il repère le tour
+1. Lancer une partie UDP a 3 joueurs, partie 101, identifiants 0, 1 et 2.
+   L'attaquant capture le trafic (`udp port 6000 or ...`). Il repere le tour
    courant `t`, le joueur actif `A`, et le dernier hash `H_t` (visible dans le
-   dernier `ACK`/`ACTION` ou calculable depuis l'état initial et les actions).
-2. Attendre le début du tour de `A` et se placer sur le chemin : retarder ou
+   dernier `ACK`/`ACTION` ou calculable depuis l'etat initial et les actions).
+2. Attendre le debut du tour de `A` et se placer sur le chemin : retarder ou
    retenir le datagramme `ACTION` authentique de `A` sans le laisser parvenir
-   aux récepteurs. Les récepteurs sont alors dans l'état d'attente
+   aux recepteurs. Les recepteurs sont alors dans l'etat d'attente
    (`WAIT_REMOTE`).
-3. Construire une action **légale** pour `A` dans l'état `H_t`, par exemple un
-   `FIRE` si le canon de `A` est aligné, ou un `MOVE` vers une case libre. Le
-   message a la forme :
+3. Construire une action **legale** pour `A` dans l'etat `H_t`, par exemple un
+tir directionnel ou un deplacement vers une case libre. Le message a la
+forme :
 
 ```text
-ACTION 101 <t> <A> FIRE <H_t>
+ACTION 101 <t> <A> FIRE_DOWN <H_t>
 ```
 
-4. Envoyer ce datagramme aux récepteurs B et C avec l'adresse IP et le port UDP
-   de `A` comme source. Chaque récepteur :
-   - identifie `A` d'après la source ;
-   - voit `turn == t`, `prev_hash == H_t` et une action légale ;
-   - applique l'action forgée, calcule un nouveau hash `H'_t` et envoie son
-     `ACK` à `A`.
-5. `A`, de son côté, a déjà appliqué sa vraie action (hash `H_t`) et attend les
-   `ACK`. Les `ACK` reçus contiennent `H'_t` au lieu de `H_t` : `A` affiche
-   `[DIVERGENCE]` et s'arrête. Si l'attaquant retient aussi les `ACK`
-   destinés à `A`, celui-ci finit par expirer après 30 s. Les récepteurs ont
-   alors un état que `A` n'a jamais eu.
-6. Si le tour suivant appartient à B ou C, celui-ci peut continuer sur l'état
-   forgé ; `A` est sorti ou en attente. Le jeu n'est plus cohérent.
+4. Envoyer ce datagramme aux recepteurs B et C avec l'adresse IP et le port UDP
+   de `A` comme source. Chaque recepteur :
+   - identifie `A` d'apres la source ;
+   - voit `turn == t`, `prev_hash == H_t` et une action legale ;
+   - applique l'action forgee, calcule un nouveau hash `H'_t` et envoie son
+     `ACK` a `A`.
+5. `A`, de son cote, a deja applique sa vraie action (hash `H_t`) et attend les
+   `ACK`. Les `ACK` recus contiennent `H'_t` au lieu de `H_t` : `A` affiche
+   `[DIVERGENCE]` et s'arrete. Si l'attaquant retient aussi les `ACK`
+   destines a `A`, celui-ci finit par expirer apres 30 s. Les recepteurs ont
+   alors un etat que `A` n'a jamais eu.
+6. Si le tour suivant appartient a B ou C, celui-ci peut continuer sur l'etat
+   forge ; `A` est sorti ou en attente. Le jeu n'est plus coherent.
 
-**Preuves à relever.** Dans Wireshark, deux datagrammes UDP provenant de la
-même source (IP et port de `A`) pour le même `turn` et le même `prev_hash` mais
-avec des actions différentes ; des `ACK` portant un `post_hash` différent de
+**Preuves a relever.** Dans Wireshark, deux datagrammes UDP provenant de la
+meme source (IP et port de `A`) pour le meme `turn` et le meme `prev_hash` mais
+avec des actions differentes ; des `ACK` portant un `post_hash` different de
 celui du `[send]` de `A` ; dans les terminaux, `[DIVERGENCE]` chez `A` et
-`[action]` chez B/C pour une action que `A` n'a pas tapée.
+`[action]` chez B/C pour une action que `A` n'a pas tapee.
 
-**Limites de l'attaque.** Si le message forgé arrive après que `A` a diffusé sa
-vraie action, les récepteurs ne sont plus dans `WAIT_REMOTE` : ils sont dans
+**Limites de l'attaque.** Si le message forge arrive apres que `A` a diffuse sa
+vraie action, les recepteurs ne sont plus dans `WAIT_REMOTE` : ils sont dans
 `WAIT_ACKS`, refusent toute `ACTION` (`not_your_turn` ou `wrong_sequence`) et
 ne l'appliquent pas. L'attaquant doit donc gagner la course ou retenir le
-paquet authentique. Une action illégale (case bloquée, mauvais tour) est
-refusée par `game_validate` ou par le contrôle de séquence.
+paquet authentique. Une action illegale (case bloquee, mauvais tour) est
+refusee par `game_validate` ou par le controle de sequence.
 
 **Mitigation.** Ajouter un code d'authentification de message (HMAC-SHA256 avec
-une clé pré-partagée entre les joueurs) calculé sur tous les champs,
-incluant `game_id`, `turn`, `player`, l'action et `prev_hash`. Sans la clé,
-l'attaquant ne peut plus forger un message accepté. Mieux encore : échanger
-des clés de session par un handshake authentifié, utiliser DTLS, et ajouter un
-nonce par tour pour empêcher tout rejeu.
+une cle pre-partagee entre les joueurs) calcule sur tous les champs,
+incluant `game_id`, `turn`, `player`, l'action et `prev_hash`. Sans la cle,
+l'attaquant ne peut plus forger un message accepte. Mieux encore : echanger
+des cles de session par un handshake authentifie, utiliser DTLS, et ajouter un
+nonce par tour pour empecher tout rejeu.
 
-### 8.2 Scénario 2 — Écoute passive et reconstruction complète du plateau
+### 8.2 Scenario 2 — Ecoute passive et reconstruction complete du plateau
 
-**Objectif.** Suivre la partie en temps réel sans être joueur, connaître la
-position, la direction et les points de vie de chaque char, et exploiter cette
-information (avantage de jeu, ciblage, ou préparation de l'attaque 8.1).
+**Objectif.** Suivre la partie en temps reel sans etre joueur, connaitre la
+position et les points de vie de chaque char, ainsi que la position de chaque
+drapeau, et exploiter cette
+information (avantage de jeu, ciblage, ou preparation de l'attaque 8.1).
 
-**Pourquoi c'est possible.** Tous les messages sont en ASCII et non chiffrés.
-Chaque `ACTION` contient le joueur, l'action, le numéro de tour et le hash de
-l'état précédent. Le plateau initial est déterminé par `map_id` ; pour
+**Pourquoi c'est possible.** Tous les messages sont en ASCII et non chiffres.
+Chaque `ACTION` contient le joueur, l'action, le numero de tour et le hash de
+l'etat precedent. Le plateau initial est determine par `map_id` ; pour
 `random`, le `game_id` fournit une graine reproductible que les captures HELLO
-et les hash permettent de vérifier.
+et les hash permettent de verifier.
 
-**Étapes.**
+**Etapes.**
 
-1. Capturer le trafic d'une partie à 2 joueurs avec `tshark` ou Wireshark
+1. Capturer le trafic d'une partie a 2 joueurs avec `tshark` ou Wireshark
    (filtre `tcp.port == 5000 || tcp.port == 5001` ou les ports UDP).
 2. Extraire les lignes `ACTION` de la capture, par exemple avec :
 
@@ -682,124 +691,124 @@ tshark -r captures/tcp-demo.pcapng -Y 'frame contains "ACTION"' \
 ```
 
    (Pour UDP, remplacer `tcp.srcport` par `udp.srcport` ; selon la version de
-   `tshark`, le payload peut être dans `tcp.payload` ou `udp.payload` et se
+   `tshark`, le payload peut etre dans `tcp.payload` ou `udp.payload` et se
    convertir en texte ASCII.)
-3. Rejouer les actions dans l'ordre des `turn` avec le même code de règles
-   (`game.c`) ou un script équivalent : `game_init`, puis `game_apply` pour
-   chaque action. On obtient le plateau courant. On peut vérifier chaque étape
-   en comparant le hash calculé avec le `prev_hash` de l'action suivante.
-4. L'attaquant connaît alors en permanence l'état exact du jeu, y compris les
-   informations que le terminal d'un joueur n'affiche qu'à son tour. Il peut
-   conseiller un joueur, préparer un tir, ou calculer le `prev_hash` exact
-   nécessaire au scénario 8.1.
+3. Rejouer les actions dans l'ordre des `turn` avec le meme code de regles
+   (`game.c`) ou un script equivalent : `game_init`, puis `game_apply` pour
+   chaque action. On obtient le plateau courant. On peut verifier chaque etape
+   en comparant le hash calcule avec le `prev_hash` de l'action suivante.
+4. L'attaquant connait alors en permanence l'etat exact du jeu, y compris les
+   informations que le terminal d'un joueur n'affiche qu'a son tour. Il peut
+   conseiller un joueur, preparer un tir, ou calculer le `prev_hash` exact
+   necessaire au scenario 8.1.
 
-**Preuves à relever.** Capture montrant les charges utiles lisibles ; tableau
-comparant le plateau reconstruit par script et le plateau affiché par un pair ;
-concordance des hash à chaque tour. Aucune altération du trafic n'est
-nécessaire : l'attaque est purement passive et donc difficile à détecter.
+**Preuves a relever.** Capture montrant les charges utiles lisibles ; tableau
+comparant le plateau reconstruit par script et le plateau affiche par un pair ;
+concordance des hash a chaque tour. Aucune alteration du trafic n'est
+necessaire : l'attaque est purement passive et donc difficile a detecter.
 
 **Mitigation.** Chiffrement du transport (TLS pour TCP, DTLS pour UDP) avec des
-clés de session, ou chiffrement applicatif authentifié. Une simple
+cles de session, ou chiffrement applicatif authentifie. Une simple
 obfuscation (encodage Base64, XOR) ne suffit pas. Limiter aussi la journalisation
 des actions sensibles sur les machines des joueurs.
 
-### 8.3 Scénario 3 — Réinitialisation TCP forcée (déni de service)
+### 8.3 Scenario 3 — Reinitialisation TCP forcee (deni de service)
 
 **Objectif.** Couper une connexion TCP entre deux pairs en cours de partie et
-empêcher la fin du jeu.
+empecher la fin du jeu.
 
-**Pourquoi c'est possible.** Le programme traite toute déconnexion comme une
-erreur fatale : il n'y a ni reconnexion, ni tolérance à la perte d'un pair. Un
-segment `RST` injecté avec les bons paramètres met fin à la connexion côté
+**Pourquoi c'est possible.** Le programme traite toute deconnexion comme une
+erreur fatale : il n'y a ni reconnexion, ni tolerance a la perte d'un pair. Un
+segment `RST` injecte avec les bons parametres met fin a la connexion cote
 noyau.
 
-**Étapes.**
+**Etapes.**
 
-1. Se placer sur le chemin entre deux pairs TCP (laboratoire isolé, par exemple
+1. Se placer sur le chemin entre deux pairs TCP (laboratoire isole, par exemple
    avec ARP spoofing et redirection IP). Sans position sur le chemin, il faut
-   deviner le numéro de séquence initial, ce qui est difficile avec des piles
-   modernes ; le scénario suppose donc un attaquant on-path.
+   deviner le numero de sequence initial, ce qui est difficile avec des piles
+   modernes ; le scenario suppose donc un attaquant on-path.
 2. Observer dans Wireshark une connexion entre P0 (port 5000) et P1 (port
-   5001). Relever les adresses IP, les ports, et le numéro de séquence `seq`
-   attendu dans le sens P0 → P1 (le numéro de séquence du dernier segment
-   envoyé par P0, ou le numéro d'acquittement du dernier segment de P1). Relever
-   aussi la fenêtre de réception annoncée.
-3. Fabriquer un segment TCP `RST` avec les mêmes adresses et ports, un numéro
-   de séquence se trouvant dans la fenêtre attendue, et l'envoyer à P1. Avec
-   Scapy, la trame ressemble à :
+   5001). Relever les adresses IP, les ports, et le numero de sequence `seq`
+   attendu dans le sens P0 → P1 (le numero de sequence du dernier segment
+   envoye par P0, ou le numero d'acquittement du dernier segment de P1). Relever
+   aussi la fenetre de reception annoncee.
+3. Fabriquer un segment TCP `RST` avec les memes adresses et ports, un numero
+   de sequence se trouvant dans la fenetre attendue, et l'envoyer a P1. Avec
+   Scapy, la trame ressemble a :
 
 ```text
 IP(src=P0, dst=P1) / TCP(sport=5000, dport=5001, flags="R", seq=<seq_attendu>)
 ```
 
 4. Le noyau de P1 ferme la connexion. Le programme de P1 lit un EOF et affiche
-   `[error] connection lost while waiting for P...`, puis s'arrête avec le code
+   `[error] connection lost while waiting for P...`, puis s'arrete avec le code
    1. Le pair P0 voit l'autre connexion se fermer ou expire en attendant un
-   `ACK`. Comme aucun mécanisme de reprise n'existe, la partie est perdue pour
+   `ACK`. Comme aucun mecanisme de reprise n'existe, la partie est perdue pour
    tous les joueurs.
 5. Variante : envoyer des `RST` vers toutes les connexions du graphe pour
-   interrompre une partie à 3 ou 4 joueurs.
+   interrompre une partie a 3 ou 4 joueurs.
 
-**Preuves à relever.** Dans Wireshark, segment `RST` dont l'émetteur ne
-correspond pas à une fermeture normale (pas de `FIN` préalable), puis `EOF` et
+**Preuves a relever.** Dans Wireshark, segment `RST` dont l'emetteur ne
+correspond pas a une fermeture normale (pas de `FIN` prealable), puis `EOF` et
 message d'erreur dans le terminal. Comparer avec une fin normale par `BYE`.
 
-**Mitigation.** TLS n'empêche pas un `RST` injecté sur le chemin, mais il
-protège l'intégrité des données et permet de détecter une altération. Contre le
-déni de service : filtrage réseau, TCP-AO/MD5 dans un contexte approprié,
-détection des `RST` anormaux, et surtout une politique de reprise applicative
-(reconnexion, message `RESUME` avec numéro de tour, exclusion ou remplacement
-d'un joueur). Cette reprise devrait elle-même être authentifiée pour ne pas
+**Mitigation.** TLS n'empeche pas un `RST` injecte sur le chemin, mais il
+protege l'integrite des donnees et permet de detecter une alteration. Contre le
+deni de service : filtrage reseau, TCP-AO/MD5 dans un contexte approprie,
+detection des `RST` anormaux, et surtout une politique de reprise applicative
+(reconnexion, message `RESUME` avec numero de tour, exclusion ou remplacement
+d'un joueur). Cette reprise devrait elle-meme etre authentifiee pour ne pas
 ouvrir une nouvelle attaque.
 
 ### 8.4 Autres constats et rejeu
 
-- **Rejeu d'anciennes actions** : un `ACTION` capturé puis renvoyé plus tard est
-  refusé par le contrôle de `turn` (`wrong_sequence`) ou par le cache des
-  doublons. Le rejeu simple ne suffit donc pas à rejouer un coup ; en revanche,
-  le scénario 8.1 montre qu'une action **fraîche** forgée avec le bon
+- **Rejeu d'anciennes actions** : un `ACTION` capture puis renvoye plus tard est
+  refuse par le controle de `turn` (`wrong_sequence`) ou par le cache des
+  doublons. Le rejeu simple ne suffit donc pas a rejouer un coup ; en revanche,
+  le scenario 8.1 montre qu'une action **fraiche** forgee avec le bon
   `prev_hash` passe.
 - **Faux `ACK`** : en UDP, un attaquant qui peut usurper l'adresse d'un pair
-  peut envoyer un `ACK` avec le bon `post_hash` et faire croire à l'émetteur que
-  le pair a confirmé, alors que celui-ci n'a rien reçu. L'émetteur avance alors
-  sans le récepteur. Cela illustre que l'`ACK` n'est pas authentifié.
-- **Faux `REJECT`** : un `REJECT` forgé pour l'échange en cours arrête
-  immédiatement l'émetteur ; c'est un déni de service très simple si la source
-  du message peut être usurpée ou si l'attaquant est sur le chemin.
+  peut envoyer un `ACK` avec le bon `post_hash` et faire croire a l'emetteur que
+  le pair a confirme, alors que celui-ci n'a rien recu. L'emetteur avance alors
+  sans le recepteur. Cela illustre que l'`ACK` n'est pas authentifie.
+- **Faux `REJECT`** : un `REJECT` forge pour l'echange en cours arrete
+  immediatement l'emetteur ; c'est un deni de service tres simple si la source
+  du message peut etre usurpee ou si l'attaquant est sur le chemin.
 
 ---
 
-## 9. Limites du projet et améliorations possibles
+## 9. Limites du projet et ameliorations possibles
 
-| Limite | Conséquence | Amélioration envisageable |
+| Limite | Consequence | Amelioration envisageable |
 |---|---|---|
-| Pas d'authentification | usurpation d'un pair, faux `ACK`/`REJECT`, injection | HMAC par message avec clé pré-partagée ou signatures par joueur |
-| Pas de chiffrement | observation complète du plateau | TLS (TCP), DTLS (UDP) ou chiffrement applicatif authentifié |
-| Hash non cryptographique | pas de preuve d'authenticité ; un attaquant peut calculer le hash | hash authentifié (HMAC) ou signature des actions |
-| Aucune reprise après incident | un `RST`, un `BYE` ou un timeout termine la partie | protocole de reprise avec état de tour et quorum |
-| Arrêt sur divergence | jeu interrompu, pas de réconciliation | négociation d'un état de référence ou redémarrage explicite |
-| Pas de traversée NAT | limite l'usage à un même réseau ou à des ports redirigés | STUN/TURN, ou échange d'adresses via un rendez-vous non centralisé |
-| Identifiants fixes par arguments | pas de découverte automatique des pairs | annuaire local, multicast de découverte (avec authentification) |
-| Interface terminal | pas de souris ni d'animation de déplacement | interface graphique SDL, sans changer le protocole |
+| Pas d'authentification | usurpation d'un pair, faux `ACK`/`REJECT`, injection | HMAC par message avec cle pre-partagee ou signatures par joueur |
+| Pas de chiffrement | observation complete du plateau | TLS (TCP), DTLS (UDP) ou chiffrement applicatif authentifie |
+| Hash non cryptographique | pas de preuve d'authenticite ; un attaquant peut calculer le hash | hash authentifie (HMAC) ou signature des actions |
+| Aucune reprise apres incident | un `RST`, un `BYE` ou un timeout termine la partie | protocole de reprise avec etat de tour et quorum |
+| Arret sur divergence | jeu interrompu, pas de reconciliation | negociation d'un etat de reference ou redemarrage explicite |
+| Pas de traversee NAT | limite l'usage a un meme reseau ou a des ports rediriges | STUN/TURN, ou echange d'adresses via un rendez-vous non centralise |
+| Identifiants fixes par arguments | pas de decouverte automatique des pairs | annuaire local, multicast de decouverte (avec authentification) |
+| Interface terminal | pas de souris ni d'animation de deplacement | interface graphique SDL, sans changer le protocole |
 
-Le projet atteint donc le périmètre demandé : jeu pair à pair jouable, protocole
-spécifié, cohérence vérifiée et divergence détectable, avec une base saine pour
-les extensions de sécurité.
+Le projet atteint donc le perimetre demande : jeu pair a pair jouable, protocole
+specifie, coherence verifiee et divergence detectable, avec une base saine pour
+les extensions de securite.
 
 ---
 
 ## 10. Conclusion
 
-Tank Duel P2P est un jeu de chars tour par tour entièrement décentralisé : chaque
-pair conserve l'état complet, diffuse ses actions et vérifie celles des autres.
-Le même code fonctionne en TCP et en UDP, de 2 à 4 joueurs avec des
-observateurs passifs, propose trois cartes conçues et une carte aléatoire
-déterministe, et les tests
-automatisés montrent que les pairs convergent vers le même hash, y compris
-entre TCP et UDP pour une même partie. Le caractère volontairement non
-authentifié du protocole permet l'analyse Wireshark et les scénarios
-d'exploitation demandés ; les mitigations proposées (HMAC, TLS/DTLS, reprise
-authentifiée) montrent le chemin vers une version sûre.
+Tank Duel P2P est un jeu de chars tour par tour entierement decentralise : chaque
+pair conserve l'etat complet, diffuse ses actions et verifie celles des autres.
+Le meme code fonctionne en TCP et en UDP, de 2 a 4 joueurs avec des
+observateurs passifs, propose trois cartes concues et une carte aleatoire
+deterministe, et les tests
+automatises montrent que les pairs convergent vers le meme hash, y compris
+entre TCP et UDP pour une meme partie. Le caractere volontairement non
+authentifie du protocole permet l'analyse Wireshark et les scenarios
+d'exploitation demandes ; les mitigations proposees (HMAC, TLS/DTLS, reprise
+authentifiee) montrent le chemin vers une version sure.
 
 ---
 
@@ -807,41 +816,41 @@ authentifiée) montrent le chemin vers une version sûre.
 
 ```bash
 make                       # compile ./tank_battle
-make test                  # 286 vérifications unitaires
+make test                  # verifications unitaires (compter le resultat actuel)
 make integration           # tests multi-processus TCP/UDP
 make check                 # les deux
-make clean                 # nettoie les fichiers générés
+make clean                 # nettoie les fichiers generes
 
 # Aide du programme
 ./tank_battle --help
 
-# Exemple TCP à 2 joueurs (deux terminaux)
+# Exemple TCP a 2 joueurs (deux terminaux)
 ./tank_battle --proto tcp --id 0 --players 2 --game 101 --port 5000 \
               --peer 1=127.0.0.1:5001
 ./tank_battle --proto tcp --id 1 --players 2 --game 101 --port 5001 \
               --peer 0=127.0.0.1:5000
 
-# Exemple UDP à 2 joueurs (deux terminaux)
+# Exemple UDP a 2 joueurs (deux terminaux)
 ./tank_battle --proto udp --id 0 --players 2 --game 101 --port 6000 \
               --peer 1=127.0.0.1:6001
 ./tank_battle --proto udp --id 1 --players 2 --game 101 --port 6001 \
               --peer 0=127.0.0.1:6000
 
-# Exemple spectateur, avec --spectator-port 5102 sur le pair hôte
+# Exemple spectateur, avec --spectator-port 5102 sur le pair hote
 ./tank_battle --spectate 127.0.0.1:5102
 ```
 
-## Annexe B — Liste de vérification avant remise
+## Annexe B — Liste de verification avant remise
 
-- [ ] Le jeu « Tank battle » est confirmé sur le tableur partagé de l'énoncé.
-- [ ] Les noms, prénoms et numéros étudiants sont complétés dans `README.md`,
+- [ ] Le jeu « Tank battle » est confirme sur le tableur partage de l'enonce.
+- [ ] Les noms, prenoms et numeros etudiants sont completes dans `README.md`,
       `Readme.txt` et ce rapport.
-- [ ] `make clean && make check` réussit sur une machine de TP.
-- [ ] Les captures d'écran 1 à 6 sont insérées dans le § 6.3.
-- [ ] Les captures Wireshark TCP et UDP sont ajoutées dans `captures/` et
-      analysées dans les tableaux du § 7.
-- [ ] Les scénarios d'exploitation ont été rejoués en laboratoire isolé et les
-      preuves (trames, journaux) sont jointes, ou à défaut clairement marqués
-      comme non exécutés.
-- [ ] Le dépôt GitHub contient les sources, le `Makefile`, `Readme.txt`, les
-      documents et le rapport au format demandé par l'enseignant.
+- [ ] `make clean && make check` reussit sur une machine de TP.
+- [ ] Les captures d'ecran 1 a 6 sont inserees dans le § 6.3.
+- [ ] Les captures Wireshark TCP et UDP sont ajoutees dans `captures/` et
+      analysees dans les tableaux du § 7.
+- [ ] Les scenarios d'exploitation ont ete rejoues en laboratoire isole et les
+      preuves (trames, journaux) sont jointes, ou a defaut clairement marques
+      comme non executes.
+- [ ] Le depot GitHub contient les sources, le `Makefile`, `Readme.txt`, les
+      documents et le rapport au format demande par l'enseignant.

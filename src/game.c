@@ -48,7 +48,6 @@ static const char *const BOARD_FORTRESS[BOARD_H] = {
 
 static const int START_X[MAX_PLAYERS] = {1, 9, 9, 1};
 static const int START_Y[MAX_PLAYERS] = {1, 9, 1, 9};
-static const Direction START_DIR[MAX_PLAYERS] = {DIR_E, DIR_W, DIR_S, DIR_N};
 
 static const int DX[4] = {0, 1, 0, -1};
 static const int DY[4] = {-1, 0, 1, 0};
@@ -56,12 +55,12 @@ static const int DY[4] = {-1, 0, 1, 0};
 const char *game_map_name(int map_id)
 {
     switch (map_id) {
-    case MAP_CLASSIC: return "Classic";
-    case MAP_CROSSROADS: return "Crossroads";
-    case MAP_FORTRESS: return "Fortress";
-    case MAP_RANDOM: return "Random arena";
+    case MAP_CLASSIC: return "Classique";
+    case MAP_CROSSROADS: return "Carrefour";
+    case MAP_FORTRESS: return "Forteresse";
+    case MAP_RANDOM: return "Arene aleatoire";
     }
-    return "Unknown";
+    return "Inconnue";
 }
 
 static uint32_t next_random(uint32_t *state)
@@ -125,10 +124,14 @@ static void generate_random_board(GameState *game)
 const char *game_action_name(Action action)
 {
     switch (action) {
-    case ACT_ROT_L: return "ROT_L";
-    case ACT_ROT_R: return "ROT_R";
-    case ACT_MOVE:  return "MOVE";
-    case ACT_FIRE:  return "FIRE";
+    case ACT_MOVE_N: return "MOVE_UP";
+    case ACT_MOVE_E: return "MOVE_RIGHT";
+    case ACT_MOVE_S: return "MOVE_DOWN";
+    case ACT_MOVE_W: return "MOVE_LEFT";
+    case ACT_FIRE_N: return "FIRE_UP";
+    case ACT_FIRE_E: return "FIRE_RIGHT";
+    case ACT_FIRE_S: return "FIRE_DOWN";
+    case ACT_FIRE_W: return "FIRE_LEFT";
     }
     return "?";
 }
@@ -138,29 +141,13 @@ int game_action_from_name(const char *name, Action *out)
     if (name == NULL || out == NULL) {
         return -1;
     }
-    if (strcmp(name, "ROT_L") == 0) {
-        *out = ACT_ROT_L;
-    } else if (strcmp(name, "ROT_R") == 0) {
-        *out = ACT_ROT_R;
-    } else if (strcmp(name, "MOVE") == 0) {
-        *out = ACT_MOVE;
-    } else if (strcmp(name, "FIRE") == 0) {
-        *out = ACT_FIRE;
-    } else {
-        return -1;
+    for (int action = ACT_MOVE_N; action <= ACT_FIRE_W; action++) {
+        if (strcmp(name, game_action_name((Action)action)) == 0) {
+            *out = (Action)action;
+            return 0;
+        }
     }
-    return 0;
-}
-
-const char *game_dir_name(Direction dir)
-{
-    switch (dir) {
-    case DIR_N: return "N";
-    case DIR_E: return "E";
-    case DIR_S: return "S";
-    case DIR_W: return "W";
-    }
-    return "?";
+    return -1;
 }
 
 static int is_wall(const GameState *game, int x, int y)
@@ -180,6 +167,18 @@ static int tank_at(const GameState *game, int x, int y, int ignore_player)
         }
         if (game->tanks[i].alive && game->tanks[i].x == x &&
             game->tanks[i].y == y) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static int flag_at(const GameState *game, int x, int y, int ignore_player)
+{
+    int i;
+    for (i = 0; i < game->nplayers; i++) {
+        if (i != ignore_player && game->flags[i].alive &&
+            game->flags[i].x == x && game->flags[i].y == y) {
             return i;
         }
     }
@@ -236,15 +235,19 @@ int game_init_map(GameState *game, int nplayers, uint32_t game_id, int map_id)
         if (i < nplayers) {
             game->tanks[i].x = START_X[i];
             game->tanks[i].y = START_Y[i];
-            game->tanks[i].dir = START_DIR[i];
             game->tanks[i].hp = TANK_HP;
             game->tanks[i].alive = 1;
+            game->flags[i].x = START_X[i];
+            game->flags[i].y = START_Y[i];
+            game->flags[i].alive = 1;
         } else {
             game->tanks[i].x = -1;
             game->tanks[i].y = -1;
-            game->tanks[i].dir = DIR_N;
             game->tanks[i].hp = 0;
             game->tanks[i].alive = 0;
+            game->flags[i].x = -1;
+            game->flags[i].y = -1;
+            game->flags[i].alive = 0;
         }
     }
     return 0;
@@ -254,6 +257,8 @@ const char *game_validate(const GameState *game, uint32_t turn, int player,
                           Action action)
 {
     const Tank *tank;
+    int direction;
+    int is_move;
 
     if (game->finished) {
         return "game_over";
@@ -270,17 +275,18 @@ const char *game_validate(const GameState *game, uint32_t turn, int player,
     if (!game->tanks[player].alive) {
         return "dead_player";
     }
-    if (action != ACT_ROT_L && action != ACT_ROT_R &&
-        action != ACT_MOVE && action != ACT_FIRE) {
+    if (action < ACT_MOVE_N || action > ACT_FIRE_W) {
         return "bad_action";
     }
 
     tank = &game->tanks[player];
-
-    if (action == ACT_MOVE) {
-        int nx = tank->x + DX[tank->dir];
-        int ny = tank->y + DY[tank->dir];
-        if (is_wall(game, nx, ny) || tank_at(game, nx, ny, player) >= 0) {
+    is_move = action <= ACT_MOVE_W;
+    direction = is_move ? (int)action - ACT_MOVE_N :
+                          (int)action - ACT_FIRE_N;
+    if (is_move) {
+        int nx = tank->x + DX[direction];
+        int ny = tank->y + DY[direction];
+        if (is_wall(game, nx, ny)) {
             return "blocked";
         }
     }
@@ -291,6 +297,7 @@ const char *game_validate(const GameState *game, uint32_t turn, int player,
 int game_apply(GameState *game, int player, Action action)
 {
     Tank *tank;
+    int direction;
     int i;
 
     if (game_validate(game, game->turn, player, action) != NULL) {
@@ -298,37 +305,44 @@ int game_apply(GameState *game, int player, Action action)
     }
 
     tank = &game->tanks[player];
-
-    switch (action) {
-    case ACT_ROT_L:
-        tank->dir = (Direction)((tank->dir + 3) % 4);
-        break;
-    case ACT_ROT_R:
-        tank->dir = (Direction)((tank->dir + 1) % 4);
-        break;
-    case ACT_MOVE:
-        tank->x += DX[tank->dir];
-        tank->y += DY[tank->dir];
-        break;
-    case ACT_FIRE: {
-        int cx = tank->x + DX[tank->dir];
-        int cy = tank->y + DY[tank->dir];
-
-        while (!is_wall(game, cx, cy)) {
-            int hit = tank_at(game, cx, cy, player);
-            if (hit >= 0) {
-                game->tanks[hit].hp--;
-                if (game->tanks[hit].hp <= 0) {
-                    game->tanks[hit].hp = 0;
-                    game->tanks[hit].alive = 0;
-                }
-                break;
+    if (action <= ACT_MOVE_W) {
+        direction = (int)action - ACT_MOVE_N;
+        {
+            int nx = tank->x + DX[direction];
+            int ny = tank->y + DY[direction];
+            if (tank_at(game, nx, ny, player) < 0) {
+                tank->x = nx;
+                tank->y = ny;
             }
-            cx += DX[tank->dir];
-            cy += DY[tank->dir];
         }
-        break;
-    }
+    } else {
+        direction = (int)action - ACT_FIRE_N;
+        {
+            int cx = tank->x + DX[direction];
+            int cy = tank->y + DY[direction];
+            while (!is_wall(game, cx, cy)) {
+                int flag = flag_at(game, cx, cy, player);
+                if (flag >= 0) {
+                    game->flags[flag].alive = 0;
+                    game->tanks[flag].hp = 0;
+                    game->tanks[flag].alive = 0;
+                    break;
+                }
+                {
+                    int hit = tank_at(game, cx, cy, player);
+                    if (hit >= 0) {
+                        game->tanks[hit].hp--;
+                        if (game->tanks[hit].hp <= 0) {
+                            game->tanks[hit].hp = 0;
+                            game->tanks[hit].alive = 0;
+                        }
+                        break;
+                    }
+                }
+                cx += DX[direction];
+                cy += DY[direction];
+            }
+        }
     }
 
     game->turn++;
@@ -380,7 +394,7 @@ uint64_t game_hash(const GameState *game)
     int x;
     int y;
 
-    hash_u32(&h, 0x54414e4bU); /* "TANK" */
+    hash_u32(&h, 0x54414e4bU); /* « TANK » */
     hash_u32(&h, (uint32_t)game->nplayers);
     hash_u32(&h, game->game_id);
     hash_u32(&h, game->turn);
@@ -391,9 +405,11 @@ uint64_t game_hash(const GameState *game)
     for (i = 0; i < MAX_PLAYERS; i++) {
         hash_u32(&h, (uint32_t)(game->tanks[i].x + 1));
         hash_u32(&h, (uint32_t)(game->tanks[i].y + 1));
-        hash_u32(&h, (uint32_t)game->tanks[i].dir);
         hash_u32(&h, (uint32_t)game->tanks[i].hp);
         hash_u32(&h, (uint32_t)game->tanks[i].alive);
+        hash_u32(&h, (uint32_t)(game->flags[i].x + 1));
+        hash_u32(&h, (uint32_t)(game->flags[i].y + 1));
+        hash_u32(&h, (uint32_t)game->flags[i].alive);
     }
 
     for (y = 0; y < BOARD_H; y++) {
@@ -417,16 +433,16 @@ void game_render(const GameState *game, int local_id, const char *proto_name,
     }
 
     printf("==================== TANK DUEL P2P ====================\n");
-    printf("Game %" PRIu32 " | %s | You: P%d | Turn: %" PRIu32 " | ",
+    printf("Partie %" PRIu32 " | %s | Vous : P%d | Tour : %" PRIu32 " | ",
            game->game_id, proto_name, local_id, game->turn);
     if (game->finished) {
         if (game->winner >= 0) {
-            printf("WINNER: P%d\n", game->winner);
+            printf("VAINQUEUR : P%d\n", game->winner);
         } else {
-            printf("DRAW (no tank left)\n");
+            printf("MATCH NUL (aucun joueur restant)\n");
         }
     } else {
-        printf("To play: P%d\n", game->current);
+        printf("Au tour de : P%d\n", game->current);
     }
     printf("\n");
 
@@ -441,6 +457,12 @@ void game_render(const GameState *game, int local_id, const char *proto_name,
         memcpy(row, game->board[y], BOARD_W);
         row[BOARD_W] = '\0';
         for (i = 0; i < game->nplayers; i++) {
+            if (game->flags[i].alive && game->flags[i].y == y &&
+                game->flags[i].x >= 0 && game->flags[i].x < BOARD_W) {
+                row[game->flags[i].x] = (char)('a' + i);
+            }
+        }
+        for (i = 0; i < game->nplayers; i++) {
             if (game->tanks[i].alive && game->tanks[i].y == y &&
                 game->tanks[i].x >= 0 && game->tanks[i].x < BOARD_W) {
                 row[game->tanks[i].x] = (char)('0' + i);
@@ -452,14 +474,15 @@ void game_render(const GameState *game, int local_id, const char *proto_name,
     printf("\n");
     for (i = 0; i < game->nplayers; i++) {
         const Tank *t = &game->tanks[i];
-        printf(" P%d: %-6s HP %d  pos (%d,%d)  dir %s",
-               i, t->alive ? "ALIVE" : "DEAD", t->hp, t->x, t->y,
-               game_dir_name(t->dir));
+        printf(" P%d : %-10s PV %d  pos. (%d,%d)  drapeau %s en (%d,%d)",
+               i, t->alive ? "EN JEU" : "ELIMINE", t->hp, t->x, t->y,
+               game->flags[i].alive ? "INTACT" : "DETRUIT",
+               game->flags[i].x, game->flags[i].y);
         if (i == local_id) {
-            printf("  <- you");
+            printf("  <- vous");
         }
         if (!game->finished && i == game->current) {
-            printf("  <- turn");
+            printf("  <- joue");
         }
         printf("\n");
     }
