@@ -18,9 +18,6 @@ Le programme prend en charge :
 Ce projet repond au sujet *Projet Reseaux 2026–2027 — Jeu en reseau pair a
 pair*. Le rapport en francais se trouve dans [`docs/RAPPORT.md`](docs/RAPPORT.md).
 
-> **Rappel pour le projet :** deux binomes ne peuvent pas choisir le meme jeu.
-> Confirmez « Tank battle » dans le tableur partage indique dans l'enonce.
-
 ## Demarrage rapide
 
 Prerequis : Linux/WSL, un compilateur C11 (`gcc` ou `cc`), `make`,

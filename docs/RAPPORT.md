@@ -4,27 +4,16 @@
 
 | | |
 |---|---|
-| Binome membre 1 | _[Nom, prenom, numero etudiant]_ |
-| Binome membre 2 | _[Nom, prenom, numero etudiant]_ |
+| Binome membre 1 | El Moukarzel Elias |
+| Binome membre 2 |Sawaya Naji |
 | Jeu choisi | Tank Duel P2P (bataille de chars tour par tour) |
 | Depot | `https://github.com/CodingAdventuror/tank-battle` |
-| Date de remise | _[a completer]_ |
-
-> **A completer avant la remise.** Ce document contient les parties redigees, les
-> resultats de tests reellement obtenus et des emplacements clairement marques
-> pour vos captures d'ecran et vos captures Wireshark. Aucune capture reseau ni
-> capture d'ecran n'est fournie dans le depot : elles doivent etre produites sur
-> votre machine. Remplacez aussi les noms ci-dessus.
->
-> **Verification obligatoire :** deux binomes ne peuvent pas choisir le meme jeu.
-> Verifiez que « Tank battle » est bien reserve a votre binome sur le tableur
-> partage lie dans l'enonce avant de rendre le projet.
 
 ---
 
 ## 1. Objectifs et respect du cahier des charges
 
-Le projet demande un jeu en reseau **pair a pair**, sans serveur central. Chaque
+Le projet demande un jeu en reseau pair a pair, sans serveur central. Chaque
 participant lance le meme programme, qui joue a la fois le role de client et de
 serveur. Le jeu retenu est un combat de chars au tour par tour dans un terminal
 Linux, ecrit en C11.
@@ -76,7 +65,7 @@ Linux, ecrit en C11.
                            Aucun serveur central.
 ```
 
-Le jeu est volontairement **deterministe** : a partir du meme etat initial et de
+Le jeu est volontairement deterministe : a partir du meme etat initial et de
 la meme suite d'actions, chaque pair calcule exactement le meme etat. Le reseau
 ne transmet donc que les actions et les hash de controle, pas le plateau complet.
 
@@ -436,45 +425,32 @@ libelles ont ete traduits pour correspondre a l'interface francaise. La ligne
 du tour 0 montre le hash apres le premier deplacement ; les lignes `...`
 remplacent les tours intermediaires, non recopies ici.
 
-### 6.3 Captures d'ecran a ajouter
+### 6.3 Captures d'ecran
 
-Aucune capture d'ecran n'est stockee dans ce depot. Produisez-les sur votre
-machine et remplacez les blocs ci-dessous par les images correspondantes.
-
-```text
-[CAPTURE D'ECRAN 1 — A INSERER]
+![alt text](../captures/partie_TCP.png)
 Deux terminaux cote a cote : partie TCP a 2 joueurs, plateau initial affiche
 et hash initial 0fffc5be1f70628f visible dans les deux terminaux.
-```
 
-```text
-[CAPTURE D'ECRAN 2 — A INSERER]
-Meme partie TCP apres quelques actions : lignes [send], [action], [ack],
-[state], plateau courant et hash identique dans les deux terminaux.
-```
 
-```text
-[CAPTURE D'ECRAN 3 — A INSERER]
-Partie UDP a 2 joueurs, avec au moins une ligne [duplicate] ou [state]
+![](../captures/partie_TCP_avancee.png)
+Meme partie TCP apres quelques actions, plateau courant et hash identique dans les deux terminaux.
+![](../captures/hash_TCP.png)
+
+
+![](../captures/partie_UDP.png)
+Partie UDP a 2 joueurs
 montrant la convergence des deux pairs.
-```
 
-```text
-[CAPTURE D'ECRAN 4 — A INSERER]
+
+![](../captures/make_test.png)
 Sortie de « make test » puis « make integration » montrant les reussites.
-```
 
-```text
-[CAPTURE D'ECRAN 5 — A INSERER]
-Partie a 3 ou 4 joueurs sur une meme machine (ou plusieurs machines du reseau
-de TP), avec les hash identiques sur chaque terminal.
-```
 
-```text
-[CAPTURE D'ECRAN 6 — A INSERER]
-Vue ncurses du spectateur, sans saisie de tour, affichant la meme carte et le
-meme hash que les joueurs.
-```
+
+![](../captures/spectateurs_TCP.png)
+Partie a 2 joueurs sur une meme machine avec spectateur
+
+
 
 ---
 
