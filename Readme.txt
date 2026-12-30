@@ -1,6 +1,8 @@
 TANK DUEL P2P
 =============
 
+Rapport.md dans le dossier ../docs :)
+
 1. PREREQUIS
 ------------
 - Linux/WSL
